@@ -1,0 +1,221 @@
+package com.example.util
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import com.example.data.model.FlashCard
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStreamWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+data class TransferManifest(
+    val app: String = "Memoria",
+    val version: Int = 1,
+    val exportedBy: String,
+    val userId: String,
+    val exportDate: Long = System.currentTimeMillis(),
+    val cardCount: Int,
+    val isEncrypted: Boolean = false,
+    val description: String = "Memoria unencrypted deck transfer package"
+)
+
+data class ImportResult(
+    val success: Boolean,
+    val importedCount: Int = 0,
+    val senderName: String = "Unknown",
+    val exportDate: Long = 0L,
+    val message: String = ""
+)
+
+object CardTransferManager {
+
+    private val moshi by lazy {
+        Moshi.Builder()
+            .add(KotlinJsonAdapterFactory())
+            .build()
+    }
+
+    private val manifestAdapter by lazy {
+        moshi.adapter(TransferManifest::class.java)
+    }
+
+    private val cardListAdapter by lazy {
+        val listType = Types.newParameterizedType(List::class.java, FlashCard::class.java)
+        moshi.adapter<List<FlashCard>>(listType)
+    }
+
+    /**
+     * Packages selected cards into an unencrypted .memoria.zip file with manifest.json and cards.json.
+     */
+    suspend fun exportCardsToZip(
+        context: Context,
+        cards: List<FlashCard>,
+        userName: String,
+        userId: String
+    ): File = withContext(Dispatchers.IO) {
+        val transfersDir = File(context.cacheDir, "transfers").apply { mkdirs() }
+        val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        val cleanName = userName.replace(Regex("[^a-zA-Z0-9_]"), "_").take(15)
+        val zipFile = File(transfersDir, "Memoria_${cleanName}_${cards.size}Cards_$timeStamp.memoria.zip")
+
+        val manifest = TransferManifest(
+            exportedBy = userName,
+            userId = userId,
+            exportDate = System.currentTimeMillis(),
+            cardCount = cards.size,
+            isEncrypted = false
+        )
+
+        val manifestJson = manifestAdapter.toJson(manifest)
+        val cardsJson = cardListAdapter.toJson(cards)
+
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
+            // 1. Add manifest.json
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write(manifestJson.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+
+            // 2. Add cards.json
+            zos.putNextEntry(ZipEntry("cards.json"))
+            zos.write(cardsJson.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+
+        zipFile
+    }
+
+    /**
+     * Shares the exported unencrypted ZIP file through Bluetooth, Wi-Fi Direct / Nearby Share, or any app.
+     */
+    suspend fun shareCardsViaBluetoothOrWifi(
+        context: Context,
+        cards: List<FlashCard>,
+        userName: String,
+        userId: String
+    ) {
+        if (cards.isEmpty()) {
+            Toast.makeText(context, "No cards selected to share", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        try {
+            val zipFile = exportCardsToZip(context, cards, userName, userId)
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                zipFile
+            )
+
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Memoria Deck Transfer (${cards.size} Cards from $userName)")
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Sharing ${cards.size} Memoria flashcards exported by $userName. Open with Memoria app to import!"
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val chooser = Intent.createChooser(
+                shareIntent,
+                "Share Cards via Bluetooth, Quick Share (Wi-Fi), or Apps"
+            )
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(context, "Export error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Imports cards from a selected .zip or .json Uri or Stream.
+     */
+    suspend fun importCardsFromUri(
+        context: Context,
+        uri: Uri
+    ): Pair<TransferManifest?, List<FlashCard>> = withContext(Dispatchers.IO) {
+        var manifest: TransferManifest? = null
+        var cards: List<FlashCard> = emptyList()
+
+        try {
+            val contentResolver = context.contentResolver
+            val inputStream = contentResolver.openInputStream(uri) ?: return@withContext Pair(null, emptyList())
+
+            // Check if it is a ZIP or plain JSON file
+            val headerBytes = ByteArray(4)
+            val bufferedInput = BufferedInputStream(inputStream)
+            bufferedInput.mark(8)
+            val readBytes = bufferedInput.read(headerBytes)
+            bufferedInput.reset()
+
+            val isZip = readBytes >= 4 &&
+                    headerBytes[0] == 0x50.toByte() &&
+                    headerBytes[1] == 0x4B.toByte() &&
+                    headerBytes[2] == 0x03.toByte() &&
+                    headerBytes[3] == 0x04.toByte()
+
+            if (isZip) {
+                ZipInputStream(bufferedInput).use { zis ->
+                    var entry: ZipEntry? = zis.nextEntry
+                    while (entry != null) {
+                        when (entry.name) {
+                            "manifest.json" -> {
+                                val json = zis.bufferedReader(Charsets.UTF_8).readText()
+                                manifest = manifestAdapter.fromJson(json)
+                            }
+                            "cards.json" -> {
+                                val json = zis.bufferedReader(Charsets.UTF_8).readText()
+                                cards = cardListAdapter.fromJson(json) ?: emptyList()
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+            } else {
+                // Try reading as plain JSON list of cards
+                val json = bufferedInput.bufferedReader(Charsets.UTF_8).readText()
+                try {
+                    cards = cardListAdapter.fromJson(json) ?: emptyList()
+                    manifest = TransferManifest(
+                        exportedBy = "Shared User",
+                        userId = "UNKNOWN",
+                        cardCount = cards.size,
+                        isEncrypted = false
+                    )
+                } catch (e: Exception) {
+                    // Try parsing as single card
+                    val singleCard = moshi.adapter(FlashCard::class.java).fromJson(json)
+                    if (singleCard != null) {
+                        cards = listOf(singleCard)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        // Remap IDs to 0 so they get assigned fresh auto-increment primary keys in the receiver's Room DB
+        val sanitizedCards = cards.map { it.copy(id = 0) }
+        Pair(manifest, sanitizedCards)
+    }
+}

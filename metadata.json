@@ -1,0 +1,8 @@
+{
+  "name": "Memoria",
+  "description": "Rich markdown flashcard & note app with slidable 7-card 12h home screen widget and Unsplash backgrounds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

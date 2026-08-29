@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Background Image from Unsplash -->
+    <ImageView
+        android:id="@+id/widget_bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:contentDescription="@string/widget_name" />
+
+    <!-- Dark Scrim Overlay -->
+    <View
+        android:id="@+id/widget_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#70000000" />
+
+    <!-- Main Card Content Container -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="10dp"
+        android:background="@drawable/widget_card_bg"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <!-- Top Header Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_batch_badge"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="12H DECK • CARD 1 OF 7"
+                android:textColor="#818CF8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/widget_btn_refresh"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_btn_circle_bg"
+                android:contentDescription="Reshuffle 7 cards"
+                android:padding="4dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_refresh" />
+
+            <View
+                android:layout_width="6dp"
+                android:layout_height="1dp" />
+
+            <ImageButton
+                android:id="@+id/widget_btn_open_app"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_btn_circle_bg"
+                android:contentDescription="Open FlashCards App"
+                android:padding="4dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_open" />
+        </LinearLayout>
+
+        <!-- Divider -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
+            android:background="#25FFFFFF" />
+
+        <!-- Card Body Container (Tappable to Flip) -->
+        <LinearLayout
+            android:id="@+id/widget_card_click_area"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- Side Badge (FRONT vs BACK) -->
+            <TextView
+                android:id="@+id/widget_card_side_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:text="● QUESTION / PROMPT"
+                android:textColor="#A5B4FC"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <!-- Card Picture (if attached) -->
+            <ImageView
+                android:id="@+id/widget_card_image"
+                android:layout_width="match_parent"
+                android:layout_height="65dp"
+                android:layout_marginBottom="6dp"
+                android:contentDescription="Card Image"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
+            <!-- Card Title -->
+            <TextView
+                android:id="@+id/widget_card_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Card Title / Question"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <!-- Card Content / Markdown Snippet -->
+            <TextView
+                android:id="@+id/widget_card_content"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:lineSpacingExtra="2dp"
+                android:maxLines="4"
+                android:text="Tap to flip and reveal answer..."
+                android:textColor="#D1D5DB"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Bottom Slider / Navigation Toolbar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/widget_btn_prev"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/widget_btn_circle_bg"
+                android:contentDescription="Previous Card"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_prev" />
+
+            <TextView
+                android:id="@+id/widget_card_indicator"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="Card 1 / 7"
+                android:textColor="#9CA3AF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/widget_btn_flip"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/widget_btn_circle_bg"
+                android:contentDescription="Flip Card"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_flip" />
+
+            <ImageButton
+                android:id="@+id/widget_btn_next"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/widget_btn_circle_bg"
+                android:contentDescription="Next Card"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_next" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

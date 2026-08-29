@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="widget_name">Memoria Deck (7 Cards)</string>
+    <string name="widget_description">Displays 7 random flashcards renewed every 12 hours with slide controls and custom background.</string>
+</resources>
