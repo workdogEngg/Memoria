@@ -1,0 +1,48 @@
+name: Build Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  workflow_dispatch: # Allows manual 1-tap builds from the GitHub mobile app
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle & cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic # Works reliably on both public and private repos
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --console=plain
+
+      - name: Upload Debug APK (Direct Install)
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false # Downloads as raw .apk so Android installs it without unzipping
+          if-no-files-found: error
+          retention-days: 14
