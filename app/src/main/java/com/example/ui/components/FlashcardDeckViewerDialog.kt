@@ -1,9 +1,7 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -12,9 +10,9 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,12 +25,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
-import androidx.compose.material.icons.filled.NavigateBefore
-import androidx.compose.material.icons.filled.NavigateNext
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -80,42 +78,58 @@ fun FlashcardDeckViewerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-
-    // Infinite auto-reshuffled sequence of cards
-    // History list maintains previous items when user swipes back (left)
+    
+    // Infinite auto-reshuffled sequence of cards with back-history
     val deckHistory = remember { mutableStateListOf<FlashCard>() }
     var currentHistoryIndex by remember { mutableIntStateOf(0) }
     var isFlipped by remember { mutableStateOf(false) }
-
-    // Initialize with shuffled list
+    
+    val frontScrollState = rememberScrollState()
+    val backScrollState = rememberScrollState()
+    
+    // Initialize or reconcile deck history whenever the underlying vault changes
     LaunchedEffect(allCards) {
-        if (allCards.isNotEmpty() && deckHistory.isEmpty()) {
+        if (allCards.isEmpty()) {
+            deckHistory.clear()
+            currentHistoryIndex = 0
+            isFlipped = false
+        } else if (deckHistory.isEmpty()) {
             deckHistory.addAll(allCards.shuffled())
             currentHistoryIndex = 0
+        } else {
+            val validIds = allCards.map { it.id }.toSet()
+            deckHistory.removeAll { it.id !in validIds }
+            if (deckHistory.isEmpty()) {
+                deckHistory.addAll(allCards.shuffled())
+                currentHistoryIndex = 0
+            } else if (currentHistoryIndex >= deckHistory.size) {
+                currentHistoryIndex = deckHistory.lastIndex
+            }
         }
     }
-
+    
+    LaunchedEffect(currentHistoryIndex) {
+        frontScrollState.scrollTo(0)
+        backScrollState.scrollTo(0)
+    }
+    
     fun getNextRandomCard(): FlashCard {
-        val pool = allCards
-        if (pool.isEmpty()) throw IllegalStateException("Empty cards pool")
         val currentId = deckHistory.getOrNull(currentHistoryIndex)?.id
-        val available = if (pool.size > 1) pool.filter { it.id != currentId } else pool
+        val available = if (allCards.size > 1) allCards.filter { it.id != currentId } else allCards
         return available.random()
     }
-
+    
     fun goToNextCard() {
         if (allCards.isEmpty()) return
         isFlipped = false
         if (currentHistoryIndex + 1 < deckHistory.size) {
             currentHistoryIndex++
         } else {
-            // Append newly picked random card
-            val nextCard = getNextRandomCard()
-            deckHistory.add(nextCard)
-            currentHistoryIndex = deckHistory.size - 1
+            deckHistory.add(getNextRandomCard())
+            currentHistoryIndex = deckHistory.lastIndex
         }
     }
-
+    
     fun goToPrevCard() {
         if (allCards.isEmpty()) return
         isFlipped = false
@@ -123,7 +137,7 @@ fun FlashcardDeckViewerDialog(
             currentHistoryIndex--
         }
     }
-
+    
     fun reshuffleDeck() {
         if (allCards.isNotEmpty()) {
             isFlipped = false
@@ -132,18 +146,26 @@ fun FlashcardDeckViewerDialog(
             currentHistoryIndex = 0
         }
     }
-
-    val currentCard = deckHistory.getOrNull(currentHistoryIndex)
-
-    // Flip animation
+    
+    val rawCard = deckHistory.getOrNull(currentHistoryIndex)
+    val currentCard = rawCard?.let { snapshot ->
+        allCards.firstOrNull { it.id == snapshot.id } ?: snapshot
+    }
+    
+    // Flip and subtle horizontal drag animations
     val rotation by animateFloatAsState(
         targetValue = if (isFlipped) 180f else 0f,
-        animationSpec = tween(durationMillis = 350),
+        animationSpec = tween(durationMillis = 320),
         label = "deck_flip_anim"
     )
-
-    var dragAccumulator by remember { mutableStateOf(0f) }
-
+    
+    var dragAccumulator by remember { mutableFloatStateOf(0f) }
+    val animatedDragOffset by animateFloatAsState(
+        targetValue = dragAccumulator.coerceIn(-90f, 90f),
+        animationSpec = tween(durationMillis = 120),
+        label = "deck_drag_offset"
+    )
+    
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -154,19 +176,19 @@ fun FlashcardDeckViewerDialog(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.92f)
-                .testTag("flashcard_deck_viewer_dialog")
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(24.dp)
-                )
+            .fillMaxWidth(0.95f)
+            .fillMaxHeight(0.92f)
+            .testTag("flashcard_deck_viewer_dialog")
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(24.dp)
+            )
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp)
+                .fillMaxSize()
+                .padding(18.dp)
             ) {
                 // Header Bar
                 Row(
@@ -174,7 +196,10 @@ fun FlashcardDeckViewerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
@@ -190,24 +215,29 @@ fun FlashcardDeckViewerDialog(
                             }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Card Deck Shuffler",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (allCards.isNotEmpty())
-                                    "Showing card #${currentHistoryIndex + 1} • Auto-reshuffling stream"
-                                else
-                                    "No flashcards available in vault",
+                                text = if (allCards.isNotEmpty()) {
+                                    "Card #${currentHistoryIndex + 1} • ${allCards.size} in vault"
+                                } else {
+                                    "No flashcards in vault"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-
+                    
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = { reshuffleDeck() },
@@ -215,28 +245,28 @@ fun FlashcardDeckViewerDialog(
                             enabled = allCards.isNotEmpty()
                         ) {
                             Icon(
-                                Icons.Filled.Shuffle,
+                                imageVector = Icons.Filled.Shuffle,
                                 contentDescription = "Reshuffle Deck",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-
+                        
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                imageVector = Icons.Filled.Close,
                                 contentDescription = "Close",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Guidance pill: slide instructions
+                
+                Spacer(modifier = Modifier.height(10.dp))
+                
+                // Compact gesture guide
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -248,103 +278,115 @@ fun FlashcardDeckViewerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "👈 Slide Left: Prev Card",
+                            text = "← Slide Left: Prev",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
-                            text = "• Tap to Flip •",
+                            text = "Tap to Flip",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
-                            text = "Slide Right: Next Card 👉",
+                            text = "Slide Right: Next →",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
-
+                
                 Spacer(modifier = Modifier.height(14.dp))
-
+                
                 if (allCards.isEmpty() || currentCard == null) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        .fillMaxWidth()
+                        .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_deck_stack),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(64.dp)
+                                modifier = Modifier.size(60.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Vault has no flashcards yet.",
+                                text = "Vault has no flashcards yet",
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Create or import cards to start infinite deck shuffling.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Create or import cards to start shuffling your deck.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 } else {
-                    // Flashcard Flip Canvas with Horizontal Drag (Slide Right: Next, Slide Left: Prev)
+                    // Flashcard Flip Canvas with Horizontal Drag
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .draggable(
-                                orientation = Orientation.Horizontal,
-                                state = rememberDraggableState { delta ->
-                                    dragAccumulator += delta
-                                },
-                                onDragStopped = {
-                                    if (dragAccumulator > 80f) {
-                                        // Slid right -> Turn Next random card
-                                        goToNextCard()
-                                    } else if (dragAccumulator < -80f) {
-                                        // Slid left -> Turn Previous card
-                                        goToPrevCard()
-                                    }
-                                    dragAccumulator = 0f
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .draggable(
+                            orientation = Orientation.Horizontal,
+                            state = rememberDraggableState { delta ->
+                                dragAccumulator += delta
+                            },
+                            onDragStopped = {
+                                if (dragAccumulator > 80f) {
+                                    goToNextCard()
+                                } else if (dragAccumulator < -80f) {
+                                    goToPrevCard()
                                 }
-                            )
-                            .clickable { isFlipped = !isFlipped }
-                            .graphicsLayer {
-                                rotationY = rotation
-                                cameraDistance = 14f * density
+                                dragAccumulator = 0f
                             }
+                        )
+                        .clickable { isFlipped = !isFlipped }
+                        .graphicsLayer {
+                            translationX = animatedDragOffset * 0.35f
+                            rotationY = rotation
+                            cameraDistance = 14f * density
+                        }
                     ) {
                         if (rotation <= 90f) {
                             // ==================== FRONT OF CARD ====================
                             ElevatedCard(
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f)
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f)
                                 ),
-                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
+                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
+                                .fillMaxSize()
+                                .border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
+                                    shape = RoundedCornerShape(20.dp)
+                                )
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(20.dp)
+                                    .fillMaxSize()
+                                    .padding(18.dp)
                                 ) {
                                     // Top Badges
                                     Row(
@@ -354,76 +396,95 @@ fun FlashcardDeckViewerDialog(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         ) {
                                             Text(
                                                 text = currentCard.category.uppercase(),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
-
+                                        
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                Icons.Filled.FlipCameraAndroid,
+                                                imageVector = Icons.Filled.FlipCameraAndroid,
                                                 contentDescription = "Tap to Flip",
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(15.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "TAP TO FLIP",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
-
+                                    
                                     Spacer(modifier = Modifier.height(14.dp))
-
-                                    // Question / Title
-                                    Text(
-                                        text = currentCard.title,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-
-                                    if (!currentCard.imageUrl.isNullOrBlank()) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
+                                    
+                                    // Scrollable Front Body
+                                    Column(
+                                        modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .verticalScroll(frontScrollState)
+                                    ) {
+                                        Text(
+                                            text = currentCard.title,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        
+                                        if (!currentCard.imageUrl.isNullOrBlank()) {
+                                            Spacer(modifier = Modifier.height(14.dp))
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context)
                                                 .data(currentCard.imageUrl)
                                                 .crossfade(true)
                                                 .build(),
-                                            contentDescription = "Card Image",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
+                                                contentDescription = "Card Image",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(160.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                        )
+                                                .height(170.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                            )
+                                        }
                                     }
-
-                                    Spacer(modifier = Modifier.weight(1f))
-
-                                    // Front hint
+                                    
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    
+                                    // Front Hint Footer
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(12.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(text = "💡", fontSize = 18.sp)
+                                            Icon(
+                                                imageVector = Icons.Filled.FlipCameraAndroid,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Text(
-                                                text = "Tap anywhere on card to reveal the answer & full markdown notes.",
+                                                text = "Tap anywhere on the card to reveal your answer and full markdown notes.",
                                                 fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -436,22 +497,22 @@ fun FlashcardDeckViewerDialog(
                             ElevatedCard(
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f)
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.97f)
                                 ),
-                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
+                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { rotationY = 180f }
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
+                                .fillMaxSize()
+                                .graphicsLayer { rotationY = 180f }
+                                .border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.42f),
+                                    shape = RoundedCornerShape(20.dp)
+                                )
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(20.dp)
+                                    .fillMaxSize()
+                                    .padding(18.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -463,56 +524,62 @@ fun FlashcardDeckViewerDialog(
                                             color = MaterialTheme.colorScheme.tertiaryContainer
                                         ) {
                                             Text(
-                                                text = "★ ANSWER & NOTES",
+                                                text = "ANSWER & NOTES",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
-
+                                        
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                Icons.Filled.FlipCameraAndroid,
+                                                imageVector = Icons.Filled.FlipCameraAndroid,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.tertiary,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(15.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "FLIP BACK",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.tertiary
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
-
+                                    
                                     Spacer(modifier = Modifier.height(10.dp))
-
+                                    
                                     Text(
                                         text = currentCard.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-
+                                    
                                     Spacer(modifier = Modifier.height(8.dp))
-
+                                    
                                     Box(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState())
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .verticalScroll(backScrollState)
                                     ) {
                                         MarkdownRenderer(
                                             markdown = currentCard.contentMarkdown,
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-
+                                    
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    
                                     // Self-Rating Mastery Actions
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -523,40 +590,59 @@ fun FlashcardDeckViewerDialog(
                                                 onMarkReviewed(currentCard, false)
                                                 goToNextCard()
                                             },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp)
+                                            modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Still Learning", fontSize = 12.sp)
+                                            Text(
+                                                text = "Still Learning",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
-
+                                        
                                         Button(
                                             onClick = {
                                                 onMarkReviewed(currentCard, true)
                                                 goToNextCard()
                                             },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.tertiary
+                                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                                contentColor = MaterialTheme.colorScheme.onTertiary
                                             )
                                         ) {
                                             Icon(
-                                                Icons.Filled.CheckCircle,
+                                                imageVector = Icons.Filled.CheckCircle,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(15.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Mastered!", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = "Mastered!",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
                     }
-
+                    
                     Spacer(modifier = Modifier.height(14.dp))
-
-                    // Bottom navigation controls
+                    
+                    // Bottom Navigation Controls
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -565,27 +651,47 @@ fun FlashcardDeckViewerDialog(
                         OutlinedButton(
                             onClick = { goToPrevCard() },
                             enabled = currentHistoryIndex > 0,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.NavigateBefore, contentDescription = "Previous")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+                                contentDescription = "Previous",
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Previous")
+                            Text(
+                                text = "Previous",
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
-
+                        
                         Text(
-                            text = "#${currentHistoryIndex + 1} in deck",
-                            fontSize = 12.sp,
+                            text = "#${currentHistoryIndex + 1}",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
-
+                        
                         Button(
                             onClick = { goToNextCard() },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text("Next Card")
+                            Text(
+                                text = "Next Card",
+                                maxLines = 1,
+                                softWrap = false
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Icon(Icons.Filled.NavigateNext, contentDescription = "Next")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+                                contentDescription = "Next",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
