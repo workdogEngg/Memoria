@@ -1,3 +1,5 @@
+cd ~/storage/downloads/projects/Memoria
+cat << 'EOF' > .github/workflows/debug-apk.yml
 name: Build Debug APK
 
 on:
@@ -5,7 +7,7 @@ on:
     branches:
       - main
       - "feat/**"
-  workflow_dispatch: # Allows manual 1-tap builds from the GitHub mobile app
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,7 +33,7 @@ jobs:
       - name: Set up Gradle & cache
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic # Works reliably on both public and private repos
+          cache-provider: basic
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -39,10 +41,11 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon --console=plain
 
-   - name: Upload Debug APK
-     uses: actions/upload-artifact@v7
-     with:
-       name: memoria-debug-apk
-       path: app/build/outputs/apk/debug/app-debug.apk
-       if-no-files-found: error
-       retention-days: 14
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: memoria-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+EOF
