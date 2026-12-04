@@ -4,7 +4,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,40 +21,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,17 +56,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.fragment.app.FragmentActivity
 import com.example.data.model.FlashCard
 import com.example.data.preferences.PreferenceManager
 import com.example.util.BiometricAuthHelper
@@ -100,17 +91,19 @@ fun UserSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
     var userNameInput by remember { mutableStateOf(currentUserName) }
     var selectedAvatar by remember { mutableStateOf(currentAvatarEmoji) }
-    
-    // Lock selection: NONE, PIN, BIOMETRIC (Mutually Exclusive)
     var selectedLockType by remember { mutableStateOf(lockType) }
     var pinInput by remember { mutableStateOf(currentPin) }
     var isProcessingFile by remember { mutableStateOf(false) }
 
-    // File Picker Launcher for importing .memoria.zip or .json
+    // Sub-dialog states
+    var showProfileEditor by remember { mutableStateOf(false) }
+    var showLockEditor by remember { mutableStateOf(false) }
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -124,14 +117,24 @@ fun UserSettingsDialog(
                     onImportCards(importedCards, sender)
                     Toast.makeText(
                         context,
-                        "Imported ${importedCards.size} cards from $sender successfully!",
+                        "Imported ${importedCards.size} cards from $sender!",
                         Toast.LENGTH_LONG
                     ).show()
                 } else {
-                    Toast.makeText(context, "Could not find any cards in selected file", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        "Could not find any cards in selected file",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
+    }
+
+    val lockSummary = when (selectedLockType) {
+        PreferenceManager.LOCK_PIN -> "Security PIN active"
+        PreferenceManager.LOCK_BIOMETRIC -> "Biometric lock active"
+        else -> "Disabled (Open access)"
     }
 
     Dialog(
@@ -144,8 +147,7 @@ fun UserSettingsDialog(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.90f)
+                .fillMaxWidth(0.92f)
                 .testTag("user_settings_dialog")
                 .border(
                     width = 1.dp,
@@ -155,7 +157,7 @@ fun UserSettingsDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(20.dp)
             ) {
                 // Header
@@ -168,22 +170,22 @@ fun UserSettingsDialog(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(text = selectedAvatar, fontSize = 20.sp)
                             }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Settings & Security",
+                                text = "Settings",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "User Profile, Vault Lock & Data Transfer",
+                                text = "Profile, Vault Security & Backup",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -192,360 +194,103 @@ fun UserSettingsDialog(
 
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                         Icon(
-                            Icons.Filled.Close,
+                            imageVector = Icons.Filled.Close,
                             contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                Column(
+                // 5-Row Hub Container
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
                 ) {
-                    // SECTION 1: Profile & Identity
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "👤 USER IDENTITY",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Row 1: Profile & Identity
+                        SettingsHubRow(
+                            title = "Profile & Avatar",
+                            subtitle = userNameInput,
+                            leadingEmoji = selectedAvatar,
+                            onClick = { showProfileEditor = true }
+                        )
 
-                            Text(
-                                text = "Your name tags all created flashcards, deck exports, and backups so your data stays distinct on this phone.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        HubDivider()
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                        // Row 2: Vault Privacy Lock
+                        SettingsHubRow(
+                            title = "Vault Privacy Lock",
+                            subtitle = lockSummary,
+                            leadingIcon = if (selectedLockType != PreferenceManager.LOCK_NONE) {
+                                Icons.Filled.Lock
+                            } else {
+                                Icons.Filled.LockOpen
+                            },
+                            iconTint = if (selectedLockType != PreferenceManager.LOCK_NONE) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            onClick = { showLockEditor = true }
+                        )
 
-                            // Avatar Emoji Selector
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AVATAR_EMOJI_OPTIONS.forEach { emoji ->
-                                    val isSelected = selectedAvatar == emoji
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .clickable { selectedAvatar = emoji }
-                                            .border(
-                                                width = if (isSelected) 2.dp else 1.dp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                                shape = CircleShape
-                                            )
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(text = emoji, fontSize = 18.sp)
-                                        }
-                                    }
-                                }
+                        HubDivider()
+
+                        // Row 3: Export ZIP & Share
+                        SettingsHubRow(
+                            title = "Export ZIP & Share",
+                            subtitle = "${allCards.size} cards ready to export",
+                            leadingIcon = Icons.Filled.FolderZip,
+                            modifier = Modifier.testTag("btn_open_deck_share"),
+                            onClick = {
+                                onDismiss()
+                                onOpenMultiShare()
                             }
+                        )
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                        HubDivider()
 
-                            // Name TextField
-                            OutlinedTextField(
-                                value = userNameInput,
-                                onValueChange = { userNameInput = it },
-                                label = { Text("Your Display Name") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("input_user_name")
-                            )
+                        // Row 4: Import Deck
+                        SettingsHubRow(
+                            title = "Import Deck",
+                            subtitle = if (isProcessingFile) "Reading deck file..." else "Restore from .memoria.zip or .json",
+                            leadingIcon = Icons.Filled.Download,
+                            isLoading = isProcessingFile,
+                            enabled = !isProcessingFile,
+                            modifier = Modifier.testTag("btn_import_deck_file"),
+                            onClick = { filePickerLauncher.launch("*/*") }
+                        )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                        HubDivider()
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Device Vault ID:",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = currentUserId,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
+                        // Row 5: Device Vault ID
+                        SettingsHubRow(
+                            title = "Device Vault ID",
+                            subtitle = currentUserId,
+                            leadingIcon = Icons.Filled.Shield,
+                            trailingIcon = Icons.Filled.ContentCopy,
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(currentUserId))
+                                Toast.makeText(context, "Vault ID copied", Toast.LENGTH_SHORT).show()
                             }
-                        }
-                    }
-
-                    // SECTION 2: Security & Privacy Lock (Single Lock Type: PIN vs Biometric)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = if (selectedLockType != PreferenceManager.LOCK_NONE) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                                    contentDescription = null,
-                                    tint = if (selectedLockType != PreferenceManager.LOCK_NONE) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "🔒 VAULT PRIVACY LOCK (ONE AT A TIME)",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selectedLockType != PreferenceManager.LOCK_NONE) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = "Choose either PIN Lock or Biometric Lock to protect your notes from other users on this device. The background will blur when locked.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Radio selection / Option Chips for lock type
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                // Option 1: No Lock
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedLockType == PreferenceManager.LOCK_NONE) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { selectedLockType = PreferenceManager.LOCK_NONE }
-                                        .border(
-                                            width = if (selectedLockType == PreferenceManager.LOCK_NONE) 2.dp else 1.dp,
-                                            color = if (selectedLockType == PreferenceManager.LOCK_NONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(10.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(
-                                            selected = selectedLockType == PreferenceManager.LOCK_NONE,
-                                            onClick = { selectedLockType = PreferenceManager.LOCK_NONE }
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Column {
-                                            Text("Disabled (No Lock)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                            Text("Open access without authentication", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-
-                                // Option 2: PIN Lock
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedLockType == PreferenceManager.LOCK_PIN) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { selectedLockType = PreferenceManager.LOCK_PIN }
-                                        .border(
-                                            width = if (selectedLockType == PreferenceManager.LOCK_PIN) 2.dp else 1.dp,
-                                            color = if (selectedLockType == PreferenceManager.LOCK_PIN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(10.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(
-                                            selected = selectedLockType == PreferenceManager.LOCK_PIN,
-                                            onClick = { selectedLockType = PreferenceManager.LOCK_PIN }
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Column {
-                                            Text("Security PIN Lock", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                            Text("4-6 digit passcode lock", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-
-                                // If PIN selected, show PIN entry field
-                                if (selectedLockType == PreferenceManager.LOCK_PIN) {
-                                    OutlinedTextField(
-                                        value = pinInput,
-                                        onValueChange = { if (it.length <= 6) pinInput = it },
-                                        label = { Text("Enter 4-6 Digit Security PIN") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                                        visualTransformation = PasswordVisualTransformation(),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("input_security_pin")
-                                    )
-                                }
-
-                                // Option 3: Biometric Lock
-                                val isBioSupported = BiometricAuthHelper.isBiometricAvailable(context)
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedLockType == PreferenceManager.LOCK_BIOMETRIC) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            selectedLockType = PreferenceManager.LOCK_BIOMETRIC
-                                        }
-                                        .border(
-                                            width = if (selectedLockType == PreferenceManager.LOCK_BIOMETRIC) 2.dp else 1.dp,
-                                            color = if (selectedLockType == PreferenceManager.LOCK_BIOMETRIC) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(10.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(
-                                            selected = selectedLockType == PreferenceManager.LOCK_BIOMETRIC,
-                                            onClick = { selectedLockType = PreferenceManager.LOCK_BIOMETRIC }
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Column {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text("Biometric Lock (Fingerprint / Face)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Icon(
-                                                    Icons.Filled.Fingerprint,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = if (isBioSupported) "Uses device hardware sensors" else "Enabled (Hardware check at unlock)",
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // SECTION 3: Sharing, Export ZIP & Decks Transfer
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "📦 DECK TRANSFER & EXPORT ZIP",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Export all or selected cards as unencrypted .memoria.zip, transfer over Bluetooth / Wi-Fi, or import shared decks.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        onDismiss()
-                                        onOpenMultiShare()
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("btn_open_deck_share")
-                                ) {
-                                    Icon(
-                                        Icons.Filled.FolderZip,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Export ZIP & Share", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        filePickerLauncher.launch("*/*")
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    enabled = !isProcessingFile,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("btn_import_deck_file")
-                                ) {
-                                    if (isProcessingFile) {
-                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(
-                                            Icons.Filled.Download,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Import Deck", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Bottom Save Action
+                // Bottom Done Action
                 Button(
-                    onClick = {
-                        val finalName = if (userNameInput.isBlank()) "Memoria Scholar" else userNameInput.trim()
-                        if (selectedLockType == PreferenceManager.LOCK_PIN && pinInput.length < 4) {
-                            Toast.makeText(context, "PIN must be at least 4 digits", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        onSaveProfile(finalName, selectedAvatar, selectedLockType, pinInput)
-                        Toast.makeText(context, "Settings & security preferences saved!", Toast.LENGTH_SHORT).show()
-                        onDismiss()
-                    },
+                    onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -557,8 +302,404 @@ fun UserSettingsDialog(
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save Settings", fontWeight = FontWeight.Bold)
+                    Text("Done", fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+
+    // Sub-Dialog 1: Profile & Avatar Editor
+    if (showProfileEditor) {
+        ProfileEditorDialog(
+            initialName = userNameInput,
+            initialAvatar = selectedAvatar,
+            onSave = { newName, newAvatar ->
+                userNameInput = newName
+                selectedAvatar = newAvatar
+                onSaveProfile(newName, newAvatar, selectedLockType, pinInput)
+                Toast.makeText(context, "Profile updated", Toast.LENGTH_SHORT).show()
+                showProfileEditor = false
+            },
+            onDismiss = { showProfileEditor = false }
+        )
+    }
+
+    // Sub-Dialog 2: Vault Privacy Lock Editor
+    if (showLockEditor) {
+        VaultLockEditorDialog(
+            initialLockType = selectedLockType,
+            initialPin = pinInput,
+            onSave = { newLockType, newPin ->
+                selectedLockType = newLockType
+                pinInput = newPin
+                onSaveProfile(userNameInput, selectedAvatar, newLockType, newPin)
+                Toast.makeText(context, "Vault lock updated", Toast.LENGTH_SHORT).show()
+                showLockEditor = false
+            },
+            onDismiss = { showLockEditor = false }
+        )
+    }
+}
+
+@Composable
+private fun SettingsHubRow(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    leadingEmoji: String? = null,
+    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+    trailingIcon: ImageVector = Icons.Filled.ChevronRight,
+    isLoading: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                when {
+                    isLoading -> CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    leadingEmoji != null -> Text(text = leadingEmoji, fontSize = 17.sp)
+                    leadingIcon != null -> Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Icon(
+            imageVector = trailingIcon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun HubDivider() {
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        modifier = Modifier.padding(horizontal = 14.dp)
+    )
+}
+
+@Composable
+private fun ProfileEditorDialog(
+    initialName: String,
+    initialAvatar: String,
+    onSave: (name: String, avatar: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var nameInput by remember { mutableStateOf(initialName) }
+    var avatarInput by remember { mutableStateOf(initialAvatar) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(22.dp)
+                )
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Edit Profile & Avatar",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Your name tags created cards and exported decks.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AVATAR_EMOJI_OPTIONS.forEach { emoji ->
+                        val isSelected = avatarInput == emoji
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { avatarInput = emoji }
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    },
+                                    shape = CircleShape
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(text = emoji, fontSize = 18.sp)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("Display Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_user_name")
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val cleanName = nameInput.trim().ifBlank { "Memoria Scholar" }
+                            onSave(cleanName, avatarInput)
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Save", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VaultLockEditorDialog(
+    initialLockType: String,
+    initialPin: String,
+    onSave: (lockType: String, pin: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var lockChoice by remember { mutableStateOf(initialLockType) }
+    var pinChoice by remember { mutableStateOf(initialPin) }
+    val isBioSupported = remember { BiometricAuthHelper.isBiometricAvailable(context) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(22.dp)
+                )
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Vault Privacy Lock",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Select one authentication mode to protect your vault.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LockOptionCard(
+                        title = "Disabled (No Lock)",
+                        subtitle = "Open access without authentication",
+                        selected = lockChoice == PreferenceManager.LOCK_NONE,
+                        onClick = { lockChoice = PreferenceManager.LOCK_NONE }
+                    )
+
+                    LockOptionCard(
+                        title = "Security PIN Lock",
+                        subtitle = "4–6 digit passcode lock",
+                        selected = lockChoice == PreferenceManager.LOCK_PIN,
+                        onClick = { lockChoice = PreferenceManager.LOCK_PIN }
+                    )
+
+                    if (lockChoice == PreferenceManager.LOCK_PIN) {
+                        OutlinedTextField(
+                            value = pinChoice,
+                            onValueChange = { if (it.length <= 6) pinChoice = it },
+                            label = { Text("Enter 4–6 Digit PIN") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_security_pin")
+                        )
+                    }
+
+                    LockOptionCard(
+                        title = "Biometric Lock",
+                        subtitle = if (isBioSupported) {
+                            "Uses fingerprint or face sensor"
+                        } else {
+                            "Hardware check performed at unlock"
+                        },
+                        trailingIcon = Icons.Filled.Fingerprint,
+                        selected = lockChoice == PreferenceManager.LOCK_BIOMETRIC,
+                        onClick = { lockChoice = PreferenceManager.LOCK_BIOMETRIC }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (lockChoice == PreferenceManager.LOCK_PIN && pinChoice.length < 4) {
+                                Toast.makeText(
+                                    context,
+                                    "PIN must be at least 4 digits",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return@Button
+                            }
+                            onSave(lockChoice, pinChoice)
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Apply", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockOptionCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    trailingIcon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                },
+                shape = RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected, onClick = onClick)
+            Spacer(modifier = Modifier.width(6.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (trailingIcon != null) {
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
