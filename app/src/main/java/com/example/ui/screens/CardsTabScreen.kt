@@ -1,10 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,19 +17,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -41,11 +38,12 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.FlashCard
@@ -80,28 +81,44 @@ fun CardsTabScreen(
     onOpenProfileSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    val isFabExpanded by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 80
+        }
+    }
+
     var editingCard by remember { mutableStateOf<FlashCard?>(null) }
     var sharingCard by remember { mutableStateOf<FlashCard?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
 
     val pinnedCount = cards.count { it.isPinned }
     val masteredCount = cards.count { it.isMastered }
+    val hasActiveFilter = uiState.searchQuery.isNotBlank() || uiState.selectedCategory != null
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("cards_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Search Bar & Filter Strip
+            // Search Bar, Category Strip & Stats
             item {
                 Column {
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = onSearchChange,
-                        placeholder = { Text("Search title, markdown notes, tags...") },
+                        placeholder = {
+                            Text(
+                                text = "Search title, markdown notes, tags...",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 Icons.Filled.Search,
@@ -122,12 +139,14 @@ fun CardsTabScreen(
                             }
                         },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -147,7 +166,12 @@ fun CardsTabScreen(
                         FilterChip(
                             selected = uiState.selectedCategory == null,
                             onClick = { onCategorySelect(null) },
-                            label = { Text("All (${cards.size})") },
+                            label = {
+                                Text(
+                                    text = if (uiState.selectedCategory == null) "All (${cards.size})" else "All",
+                                    maxLines = 1
+                                )
+                            },
                             leadingIcon = {
                                 Icon(
                                     Icons.Filled.FilterList,
@@ -169,7 +193,7 @@ fun CardsTabScreen(
                                 onClick = {
                                     if (isSelected) onCategorySelect(null) else onCategorySelect(category)
                                 },
-                                label = { Text(category) },
+                                label = { Text(category, maxLines = 1) },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -181,46 +205,74 @@ fun CardsTabScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Cards Stats Indicator
+                    // Stats Bar with Quick Multi-Share Action
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.Start,
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Filled.Style,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${cards.size} Cards",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        if (pinnedCount > 0) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "• $pinnedCount Pinned",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.tertiary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Filled.Style,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${cards.size} Cards",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+
+                            if (pinnedCount > 0) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "• $pinnedCount Pinned",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    maxLines = 1
+                                )
+                            }
+
+                            if (masteredCount > 0) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "• $masteredCount Mastered",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
-                        if (masteredCount > 0) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "• $masteredCount Mastered",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
+                        if (cards.isNotEmpty()) {
+                            IconButton(
+                                onClick = onOpenMultiShare,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Share,
+                                    contentDescription = "Share or export deck",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -229,37 +281,59 @@ fun CardsTabScreen(
             if (cards.isEmpty()) {
                 item {
                     ElevatedCard(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = 20.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(32.dp),
+                                .padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 Icons.Filled.Style,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                modifier = Modifier.size(48.dp)
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                modifier = Modifier.size(44.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = if (uiState.searchQuery.isNotEmpty()) "No cards match your search" else "No flashcards yet",
+                                text = if (hasActiveFilter) "No matching flashcards" else "No flashcards yet",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (uiState.searchQuery.isNotEmpty()) "Try searching for a different keyword or category" else "Tap '+ New Card' below to create your first markdown flashcard!",
+                                text = if (hasActiveFilter) {
+                                    "Try a different keyword or clear your active filters."
+                                } else {
+                                    "Tap '+ New Card' below to create your first markdown flashcard."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
+
+                            if (hasActiveFilter) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onSearchChange("")
+                                        onCategorySelect(null)
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("Clear Filters", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }
@@ -277,9 +351,10 @@ fun CardsTabScreen(
             }
         }
 
-        // Floating Action Button
+        // Auto-collapsing Floating Action Button
         ExtendedFloatingActionButton(
             onClick = { showCreateDialog = true },
+            expanded = isFabExpanded,
             icon = { Icon(Icons.Filled.Add, contentDescription = "Create Card") },
             text = { Text("New Card", fontWeight = FontWeight.Bold) },
             containerColor = MaterialTheme.colorScheme.primary,
@@ -308,7 +383,7 @@ fun CardsTabScreen(
         )
     }
 
-    // Single Card Share Dialog (WhatsApp, Facebook, System, Plain text / Photo + Comments)
+    // Single Card Share Dialog
     if (sharingCard != null) {
         SingleCardShareDialog(
             card = sharingCard!!,
