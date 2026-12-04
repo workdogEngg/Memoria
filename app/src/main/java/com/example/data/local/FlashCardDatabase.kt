@@ -27,7 +27,7 @@ abstract class FlashCardDatabase : RoomDatabase() {
                     "flashcard_database"
                 )
                     .addCallback(DatabaseCallback(scope))
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(true)
                     .build()
                 INSTANCE = instance
                 instance

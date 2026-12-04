@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -330,7 +330,7 @@ fun SingleCardShareDialog(
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             ShareOptionRow(
-                                icon = Icons.Outlined.Chat,
+                                icon = Icons.AutoMirrored.Outlined.Chat,
                                 title = "WhatsApp",
                                 subtitle = if (hasImage) "Photo with markdown caption" else "Formatted text message",
                                 tintColor = Color(0xFF25D366),

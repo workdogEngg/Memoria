@@ -33,8 +33,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FlipCameraAndroid
-import androidx.compose.material.icons.filled.NavigateBefore
-import androidx.compose.material.icons.filled.NavigateNext
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
@@ -405,7 +405,7 @@ fun StudyAndBackgroundTabScreen(
                                 .testTag("btn_study_prev")
                         ) {
                             Icon(
-                                Icons.Filled.NavigateBefore,
+                                Icons.AutoMirrored.Filled.NavigateBefore,
                                 contentDescription = "Previous",
                                 modifier = Modifier.size(18.dp)
                             )
@@ -462,7 +462,7 @@ fun StudyAndBackgroundTabScreen(
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Icon(
-                                Icons.Filled.NavigateNext,
+                                Icons.AutoMirrored.Filled.NavigateNext,
                                 contentDescription = "Next",
                                 modifier = Modifier.size(18.dp)
                             )
@@ -671,7 +671,7 @@ fun StudyAndBackgroundTabScreen(
                                         .clickable(enabled = currentIndex > 0, onClick = onPrevCard)
                                 ) {
                                     Icon(
-                                        Icons.Filled.NavigateBefore,
+                                        Icons.AutoMirrored.Filled.NavigateBefore,
                                         contentDescription = "Previous",
                                         tint = if (currentIndex > 0) Color.White else Color.White.copy(alpha = 0.35f),
                                         modifier = Modifier.padding(4.dp)
@@ -697,7 +697,7 @@ fun StudyAndBackgroundTabScreen(
                                         )
                                 ) {
                                     Icon(
-                                        Icons.Filled.NavigateNext,
+                                        Icons.AutoMirrored.Filled.NavigateNext,
                                         contentDescription = "Next",
                                         tint = if (currentIndex < activeCards.size - 1) Color.White else Color.White.copy(alpha = 0.35f),
                                         modifier = Modifier.padding(4.dp)
