@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,19 +23,24 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,24 +73,31 @@ fun FlashCardItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var isFlipped by remember { mutableStateOf(false) }
+    var isFlipped by remember(card.id) { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val rotation by animateFloatAsState(
         targetValue = if (isFlipped) 180f else 0f,
-        animationSpec = tween(durationMillis = 400),
+        animationSpec = tween(durationMillis = 380),
         label = "card_flip"
     )
 
-    val cardAccentColor = try {
-        Color(android.graphics.Color.parseColor(card.colorHex))
-    } catch (e: Exception) {
-        MaterialTheme.colorScheme.primary
+    val fallbackPrimary = MaterialTheme.colorScheme.primary
+    val cardAccentColor = remember(card.colorHex, fallbackPrimary) {
+        try {
+            Color(android.graphics.Color.parseColor(card.colorHex))
+        } catch (_: Exception) {
+            fallbackPrimary
+        }
     }
 
+    val masteredGreen = Color(0xFF10B981)
+
     ElevatedCard(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
         modifier = modifier
@@ -95,296 +105,487 @@ fun FlashCardItem(
             .testTag("flashcard_item_${card.id}")
             .graphicsLayer {
                 rotationY = rotation
-                cameraDistance = 12f * density
+                cameraDistance = 14f * density
             }
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 width = 1.dp,
-                color = cardAccentColor.copy(alpha = 0.38f),
-                shape = RoundedCornerShape(22.dp)
+                color = cardAccentColor.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(20.dp)
             )
+            .clickable { isFlipped = !isFlipped }
     ) {
         if (rotation <= 90f) {
             // FRONT SIDE
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                // Header row (category, pin, flip button)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Category chip
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = cardAccentColor.copy(alpha = 0.12f)
-                    ) {
-                        Text(
-                            text = card.category.uppercase(),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = cardAccentColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (card.isMastered) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "Mastered",
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .padding(end = 4.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onTogglePin,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (card.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                contentDescription = "Pin card",
-                                tint = if (card.isPinned) cardAccentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { isFlipped = true },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.FlipCameraAndroid,
-                                contentDescription = "Flip to back",
-                                tint = cardAccentColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Card Image if present
-                if (card.imageUrl != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(130.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(card.imageUrl)
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = "Card Image",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-
-                // Front Question / Title
-                Text(
-                    text = card.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    lineHeight = 24.sp,
-                    modifier = Modifier.clickable { isFlipped = true }
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Tap to reveal hint
-                Row(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Top Accent Strip
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { isFlipped = true }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(4.dp)
+                        .background(cardAccentColor)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)
                 ) {
+                    // Header Row: Category + Mastered Pill | Pin + Overflow Menu
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = cardAccentColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = card.category.uppercase(),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cardAccentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+
+                            if (card.isMastered) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = masteredGreen.copy(alpha = 0.14f)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = "Mastered",
+                                            tint = masteredGreen,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "Mastered",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = masteredGreen,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onTogglePin,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (card.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = if (card.isPinned) "Unpin card" else "Pin card",
+                                    tint = if (card.isPinned) {
+                                        cardAccentColor
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            Box {
+                                IconButton(
+                                    onClick = { showOverflowMenu = true },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MoreVert,
+                                        contentDescription = "Card options",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+
+                                CardActionsDropdown(
+                                    expanded = showOverflowMenu,
+                                    onDismiss = { showOverflowMenu = false },
+                                    onEdit = {
+                                        showOverflowMenu = false
+                                        onEdit()
+                                    },
+                                    onShare = {
+                                        showOverflowMenu = false
+                                        onShare()
+                                    },
+                                    onRequestDelete = {
+                                        showOverflowMenu = false
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Optional Card Image
+                    if (card.imageUrl != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(136.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(card.imageUrl)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = "Card Image",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    // Front Question / Title
                     Text(
-                        text = "Tap to reveal answer & notes →",
-                        fontSize = 12.sp,
-                        color = cardAccentColor,
-                        fontWeight = FontWeight.SemiBold
+                        text = card.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 24.sp
                     )
 
-                    Row {
-                        IconButton(onClick = onShare, modifier = Modifier.size(28.dp)) {
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Subtle Footer Hint
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Filled.Share,
-                                contentDescription = "Share Card",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                imageVector = Icons.Filled.FlipCameraAndroid,
+                                contentDescription = null,
+                                tint = cardAccentColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Tap to flip",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cardAccentColor,
+                                maxLines = 1
                             )
                         }
-                        IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                Icons.Filled.Edit,
-                                contentDescription = "Edit",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                                modifier = Modifier.size(16.dp)
+
+                        if (card.reviewCount > 0) {
+                            Text(
+                                text = "Reviewed ${card.reviewCount}×",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
         } else {
-            // BACK SIDE (Rotated 180 degrees back so text is upright)
+            // BACK SIDE (Rotated 180° back so content is upright)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { rotationY = 180f }
-                    .padding(16.dp)
             ) {
-                // Header row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(cardAccentColor, CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "ANSWER / NOTES",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = cardAccentColor
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { isFlipped = false },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.FlipCameraAndroid,
-                            contentDescription = "Flip to front",
-                            tint = cardAccentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Markdown Renderer Content
-                MarkdownRenderer(
-                    markdown = card.contentMarkdown,
-                    textColor = MaterialTheme.colorScheme.onSurface,
-                    accentColor = cardAccentColor,
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(cardAccentColor)
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Action Bar (Mastered / Review / Flip back)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Back Header Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(cardAccentColor, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "ANSWER & NOTES",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cardAccentColor
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { isFlipped = false },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FlipCameraAndroid,
+                                    contentDescription = "Flip to front",
+                                    tint = cardAccentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            Box {
+                                IconButton(
+                                    onClick = { showOverflowMenu = true },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MoreVert,
+                                        contentDescription = "Card options",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+
+                                CardActionsDropdown(
+                                    expanded = showOverflowMenu,
+                                    onDismiss = { showOverflowMenu = false },
+                                    onEdit = {
+                                        showOverflowMenu = false
+                                        onEdit()
+                                    },
+                                    onShare = {
+                                        showOverflowMenu = false
+                                        onShare()
+                                    },
+                                    onRequestDelete = {
+                                        showOverflowMenu = false
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (card.contentMarkdown.isBlank()) {
+                        Text(
+                            text = "No notes added yet. Tap the menu above to edit this card.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        MarkdownRenderer(
+                            markdown = card.contentMarkdown,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            accentColor = cardAccentColor,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Clean 2-Button Mastery Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onMarkReviewed(false) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Filled.Repeat,
+                                    imageVector = Icons.Filled.Repeat,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Review again (${card.reviewCount})",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Review (${card.reviewCount})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(8.dp))
-
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (card.isMastered) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (card.isMastered) {
+                                masteredGreen.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onMarkReviewed(true) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Filled.CheckCircle,
+                                    imageVector = Icons.Filled.CheckCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp),
-                                    tint = if (card.isMastered) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = if (card.isMastered) masteredGreen else MaterialTheme.colorScheme.primary
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = if (card.isMastered) "Mastered" else "Got it!",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (card.isMastered) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (card.isMastered) masteredGreen else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
-                        }
-                    }
-
-                    Row {
-                        IconButton(onClick = onShare, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                Icons.Filled.Share,
-                                contentDescription = "Share Card",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                Icons.Filled.Edit,
-                                contentDescription = "Edit",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    // Safe Delete Confirmation Dialog
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = {
+                Text(
+                    text = "Delete Flashcard?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "\"${card.title}\" will be permanently removed from your vault.",
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Delete", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CardActionsDropdown(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onShare: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss
+    ) {
+        DropdownMenuItem(
+            text = { Text("Edit Card") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onEdit
+        )
+        DropdownMenuItem(
+            text = { Text("Share Card") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onShare
+        )
+        HorizontalDivider(thickness = 0.5.dp)
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = "Delete",
+                    color = MaterialTheme.colorScheme.error
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onRequestDelete
+        )
     }
 }
