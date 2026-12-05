@@ -30,7 +30,6 @@ class UnsplashService {
     private val userAgent = "MemoriaAndroidApp/1.0 (https://github.com/workdogEngg/Memoria)"
     private val searchCache = ConcurrentHashMap<String, List<UnsplashPhoto>>()
 
-    // Curated high-res collections by theme so user has instant wallpapers on empty search
     val curatedPresets = listOf(
         UnsplashPhoto(
             id = "curated_mountains_stars",
@@ -137,12 +136,12 @@ class UnsplashService {
 
         val combined = LinkedHashMap<String, UnsplashPhoto>()
 
-        // 1. Primary: Openverse zero-key API (CC photography & illustrations)
+        // 1. Primary: Openverse zero-key API
         searchOpenverse(trimmed).forEach { photo ->
             combined.putIfAbsent(photo.regularUrl, photo)
         }
 
-        // 2. Fallback / Supplement: Wikimedia Commons zero-key API (great for technical & study topics)
+        // 2. Supplement / Fallback: Wikimedia Commons zero-key API
         if (combined.size < 10) {
             searchWikimediaCommons(trimmed).forEach { photo ->
                 combined.putIfAbsent(photo.regularUrl, photo)
@@ -155,7 +154,6 @@ class UnsplashService {
             return@withContext results
         }
 
-        // Only if offline or zero matches across both providers
         return@withContext curatedPresets.filter {
             it.description?.contains(trimmed, ignoreCase = true) == true ||
                 it.authorName.contains(trimmed, ignoreCase = true)
