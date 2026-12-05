@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Search
@@ -39,6 +42,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -76,6 +80,8 @@ import com.example.data.model.FlashCard
 import com.example.util.CardTransferManager
 import kotlinx.coroutines.launch
 
+private enum class ExportAction { NONE, SAVE, SHARE }
+
 @Composable
 fun MultiCardShareDialog(
     allCards: List<FlashCard>,
@@ -93,7 +99,46 @@ fun MultiCardShareDialog(
     }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryFilter by remember { mutableStateOf<String?>(null) }
-    var isExporting by remember { mutableStateOf(false) }
+    var activeAction by remember { mutableStateOf(ExportAction.NONE) }
+    var pendingSaveCards by remember { mutableStateOf<List<FlashCard>>(emptyList()) }
+
+    val isExporting = activeAction != ExportAction.NONE
+
+    val saveZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { destinationUri ->
+        val cardsToSave = pendingSaveCards
+        pendingSaveCards = emptyList()
+
+        if (destinationUri == null || cardsToSave.isEmpty()) return@rememberLauncherForActivityResult
+
+        activeAction = ExportAction.SAVE
+        scope.launch {
+            try {
+                CardTransferManager.exportCardsToUri(
+                    context = context,
+                    destinationUri = destinationUri,
+                    cards = cardsToSave,
+                    userName = userName,
+                    userId = userId
+                )
+                Toast.makeText(
+                    context,
+                    "Saved ${cardsToSave.size} cards to device",
+                    Toast.LENGTH_SHORT
+                ).show()
+                onDismiss()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "Save failed: ${e.localizedMessage ?: "Unknown error"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                activeAction = ExportAction.NONE
+            }
+        }
+    }
 
     val filteredList = remember(allCards, searchQuery, selectedCategoryFilter) {
         allCards.filter { card ->
@@ -170,7 +215,7 @@ fun MultiCardShareDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Bluetooth / Quick Share • .memoria.zip",
+                                text = "Save locally or share • .memoria.zip",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
@@ -314,7 +359,7 @@ fun MultiCardShareDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Always-visible Selection Controls Row
+                // Selection Controls Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -340,7 +385,7 @@ fun MultiCardShareDialog(
                                     selectedIds + visibleIds
                                 }
                             },
-                            enabled = visibleIds.isNotEmpty(),
+                            enabled = visibleIds.isNotEmpty() && !isExporting,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
@@ -358,6 +403,7 @@ fun MultiCardShareDialog(
                         if (selectedIds.isNotEmpty() && isFiltered) {
                             TextButton(
                                 onClick = { selectedIds = emptySet() },
+                                enabled = !isExporting,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -444,7 +490,7 @@ fun MultiCardShareDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
+                                        .clickable(enabled = !isExporting) {
                                             selectedIds = if (isSelected) {
                                                 selectedIds - card.id
                                             } else {
@@ -469,6 +515,7 @@ fun MultiCardShareDialog(
                                     ) {
                                         Checkbox(
                                             checked = isSelected,
+                                            enabled = !isExporting,
                                             onCheckedChange = { checked ->
                                                 selectedIds = if (checked) {
                                                     selectedIds + card.id
@@ -536,39 +583,87 @@ fun MultiCardShareDialog(
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Bottom Share Action
+                // Selection Summary Strip
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${selectedIds.size} of ${allCards.size} selected",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Unencrypted .memoria.zip",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = "${selectedIds.size} of ${allCards.size} selected",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Unencrypted .memoria.zip",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Dual Action Row: Save to Device + Share
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val cardsToSave = allCards.filter { it.id in selectedIds }
+                            if (cardsToSave.isNotEmpty()) {
+                                pendingSaveCards = cardsToSave
+                                saveZipLauncher.launch(
+                                    CardTransferManager.buildSuggestedZipFileName(
+                                        cardCount = cardsToSave.size,
+                                        userName = userName
+                                    )
+                                )
+                            }
+                        },
+                        enabled = selectedIds.isNotEmpty() && !isExporting,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_save_selected_cards")
+                    ) {
+                        if (activeAction == ExportAction.SAVE) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Saving...", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Save ZIP",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
 
                     Button(
                         onClick = {
                             val cardsToExport = allCards.filter { it.id in selectedIds }
                             if (cardsToExport.isNotEmpty()) {
-                                isExporting = true
+                                activeAction = ExportAction.SHARE
                                 scope.launch {
                                     try {
                                         CardTransferManager.shareCardsViaBluetoothOrWifi(
@@ -585,28 +680,30 @@ fun MultiCardShareDialog(
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     } finally {
-                                        isExporting = false
+                                        activeAction = ExportAction.NONE
                                     }
                                 }
                             }
                         },
                         enabled = selectedIds.isNotEmpty() && !isExporting,
                         shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        modifier = Modifier.testTag("btn_share_selected_cards")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_share_selected_cards")
                     ) {
-                        if (isExporting) {
+                        if (activeAction == ExportAction.SHARE) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 2.dp
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Exporting...", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sharing...", fontSize = 13.sp, maxLines = 1, softWrap = false)
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Share,

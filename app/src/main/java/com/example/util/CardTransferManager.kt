@@ -14,10 +14,8 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
-import java.io.OutputStreamWriter
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -61,20 +59,18 @@ object CardTransferManager {
         moshi.adapter<List<FlashCard>>(listType)
     }
 
-    /**
-     * Packages selected cards into an unencrypted .memoria.zip file with manifest.json and cards.json.
-     */
-    suspend fun exportCardsToZip(
-        context: Context,
+    fun buildSuggestedZipFileName(cardCount: Int, userName: String): String {
+        val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        val cleanName = userName.replace(Regex("[^a-zA-Z0-9_]"), "_").take(15).ifBlank { "User" }
+        return "Memoria_${cleanName}_${cardCount}Cards_$timeStamp.memoria.zip"
+    }
+
+    private fun writeCardsZipToStream(
+        outputStream: OutputStream,
         cards: List<FlashCard>,
         userName: String,
         userId: String
-    ): File = withContext(Dispatchers.IO) {
-        val transfersDir = File(context.cacheDir, "transfers").apply { mkdirs() }
-        val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val cleanName = userName.replace(Regex("[^a-zA-Z0-9_]"), "_").take(15)
-        val zipFile = File(transfersDir, "Memoria_${cleanName}_${cards.size}Cards_$timeStamp.memoria.zip")
-
+    ) {
         val manifest = TransferManifest(
             exportedBy = userName,
             userId = userId,
@@ -86,19 +82,49 @@ object CardTransferManager {
         val manifestJson = manifestAdapter.toJson(manifest)
         val cardsJson = cardListAdapter.toJson(cards)
 
-        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
-            // 1. Add manifest.json
+        ZipOutputStream(BufferedOutputStream(outputStream)).use { zos ->
             zos.putNextEntry(ZipEntry("manifest.json"))
             zos.write(manifestJson.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
 
-            // 2. Add cards.json
             zos.putNextEntry(ZipEntry("cards.json"))
             zos.write(cardsJson.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
         }
+    }
 
+    /**
+     * Packages selected cards into an unencrypted .memoria.zip file inside cacheDir for sharing.
+     */
+    suspend fun exportCardsToZip(
+        context: Context,
+        cards: List<FlashCard>,
+        userName: String,
+        userId: String
+    ): File = withContext(Dispatchers.IO) {
+        val transfersDir = File(context.cacheDir, "transfers").apply { mkdirs() }
+        val zipFile = File(transfersDir, buildSuggestedZipFileName(cards.size, userName))
+        FileOutputStream(zipFile).use { fos ->
+            writeCardsZipToStream(fos, cards, userName, userId)
+        }
         zipFile
+    }
+
+    /**
+     * Writes selected cards directly to a user-chosen Storage Access Framework (SAF) Uri.
+     */
+    suspend fun exportCardsToUri(
+        context: Context,
+        destinationUri: Uri,
+        cards: List<FlashCard>,
+        userName: String,
+        userId: String
+    ) = withContext(Dispatchers.IO) {
+        val outputStream = context.contentResolver.openOutputStream(destinationUri)
+            ?: throw IllegalStateException("Unable to open destination file for writing")
+        outputStream.use { stream ->
+            writeCardsZipToStream(stream, cards, userName, userId)
+        }
     }
 
     /**
@@ -126,10 +152,10 @@ object CardTransferManager {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Memoria Deck Transfer (${cards.size} Cards from $userName)")
+                putExtra(Intent.EXTRA_SUBJECT, "Memoria Deck Transfer (${cards.size} Cards from$userName)")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Sharing ${cards.size} Memoria flashcards exported by $userName. Open with Memoria app to import!"
+                    "Sharing ${cards.size} Memoria flashcards exported by$userName. Open with Memoria app to import!"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -158,55 +184,54 @@ object CardTransferManager {
 
         try {
             val contentResolver = context.contentResolver
-            val inputStream = contentResolver.openInputStream(uri) ?: return@withContext Pair(null, emptyList())
+            val rawStream = contentResolver.openInputStream(uri)
+                ?: return@withContext Pair(null, emptyList())
 
-            // Check if it is a ZIP or plain JSON file
-            val headerBytes = ByteArray(4)
-            val bufferedInput = BufferedInputStream(inputStream)
-            bufferedInput.mark(8)
-            val readBytes = bufferedInput.read(headerBytes)
-            bufferedInput.reset()
+            BufferedInputStream(rawStream).use { bufferedInput ->
+                val headerBytes = ByteArray(4)
+                bufferedInput.mark(8)
+                val readBytes = bufferedInput.read(headerBytes)
+                bufferedInput.reset()
 
-            val isZip = readBytes >= 4 &&
+                val isZip = readBytes >= 4 &&
                     headerBytes[0] == 0x50.toByte() &&
                     headerBytes[1] == 0x4B.toByte() &&
                     headerBytes[2] == 0x03.toByte() &&
                     headerBytes[3] == 0x04.toByte()
 
-            if (isZip) {
-                ZipInputStream(bufferedInput).use { zis ->
-                    var entry: ZipEntry? = zis.nextEntry
-                    while (entry != null) {
-                        when (entry.name) {
-                            "manifest.json" -> {
-                                val json = zis.bufferedReader(Charsets.UTF_8).readText()
-                                manifest = manifestAdapter.fromJson(json)
+                if (isZip) {
+                    ZipInputStream(bufferedInput).use { zis ->
+                        var entry: ZipEntry? = zis.nextEntry
+                        while (entry != null) {
+                            when (entry.name) {
+                                "manifest.json" -> {
+                                    val json = zis.bufferedReader(Charsets.UTF_8).readText()
+                                    manifest = manifestAdapter.fromJson(json)
+                                }
+                                "cards.json" -> {
+                                    val json = zis.bufferedReader(Charsets.UTF_8).readText()
+                                    cards = cardListAdapter.fromJson(json) ?: emptyList()
+                                }
                             }
-                            "cards.json" -> {
-                                val json = zis.bufferedReader(Charsets.UTF_8).readText()
-                                cards = cardListAdapter.fromJson(json) ?: emptyList()
-                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
                         }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
                     }
-                }
-            } else {
-                // Try reading as plain JSON list of cards
-                val json = bufferedInput.bufferedReader(Charsets.UTF_8).readText()
-                try {
-                    cards = cardListAdapter.fromJson(json) ?: emptyList()
-                    manifest = TransferManifest(
-                        exportedBy = "Shared User",
-                        userId = "UNKNOWN",
-                        cardCount = cards.size,
-                        isEncrypted = false
-                    )
-                } catch (e: Exception) {
-                    // Try parsing as single card
-                    val singleCard = moshi.adapter(FlashCard::class.java).fromJson(json)
-                    if (singleCard != null) {
-                        cards = listOf(singleCard)
+                } else {
+                    val json = bufferedInput.bufferedReader(Charsets.UTF_8).readText()
+                    try {
+                        cards = cardListAdapter.fromJson(json) ?: emptyList()
+                        manifest = TransferManifest(
+                            exportedBy = "Shared User",
+                            userId = "UNKNOWN",
+                            cardCount = cards.size,
+                            isEncrypted = false
+                        )
+                    } catch (_: Exception) {
+                        val singleCard = moshi.adapter(FlashCard::class.java).fromJson(json)
+                        if (singleCard != null) {
+                            cards = listOf(singleCard)
+                        }
                     }
                 }
             }
@@ -214,7 +239,6 @@ object CardTransferManager {
             e.printStackTrace()
         }
 
-        // Remap IDs to 0 so they get assigned fresh auto-increment primary keys in the receiver's Room DB
         val sanitizedCards = cards.map { it.copy(id = 0) }
         Pair(manifest, sanitizedCards)
     }
