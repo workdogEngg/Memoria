@@ -4,9 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.FlashCardDatabase
+import com.example.data.model.Deck
+import com.example.data.model.DeckWithStats
 import com.example.data.model.FlashCard
 import com.example.data.network.UnsplashPhoto
-import com.example.data.network.UnsplashService
 import com.example.data.preferences.PreferenceManager
 import com.example.data.repository.FlashCardRepository
 import com.example.widget.FlashcardWidgetUpdater
@@ -21,9 +22,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class FlashCardUiState(
-    val currentTab: Int = 0, // 0: Cards & Notes, 1: Study & Backgrounds
+    val currentTab: Int = 0, // 0: Cards & Decks, 1: Study & Backgrounds
     val searchQuery: String = "",
     val selectedCategory: String? = null,
+    val selectedDeckId: Long? = null,
     val active7Cards: List<FlashCard> = emptyList(),
     val currentActiveCardIndex: Int = 0,
     val remaining12hMillis: Long = 0L,
@@ -48,7 +50,11 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     private val context = application.applicationContext
     private val database = FlashCardDatabase.getDatabase(context, viewModelScope)
     private val prefManager = PreferenceManager(context)
-    private val repository = FlashCardRepository(database.flashCardDao(), prefManager)
+    private val repository = FlashCardRepository(
+        flashCardDao = database.flashCardDao(),
+        prefManager = prefManager,
+        deckDao = database.deckDao()
+    )
 
     private val _uiState = MutableStateFlow(
         FlashCardUiState(
@@ -63,18 +69,44 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
             isBiometricEnabled = prefManager.lockType == PreferenceManager.LOCK_BIOMETRIC,
             securityPin = prefManager.securityPin,
             isVaultUnlocked = prefManager.lockType == PreferenceManager.LOCK_NONE ||
-                    (prefManager.lockType == PreferenceManager.LOCK_PIN && prefManager.securityPin.isBlank())
+                (prefManager.lockType == PreferenceManager.LOCK_PIN && prefManager.securityPin.isBlank())
         )
     )
     val uiState: StateFlow<FlashCardUiState> = _uiState.asStateFlow()
 
-    // All flashcards from Room DB
     val allCards: StateFlow<List<FlashCard>> = repository.allCards
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    val allDecks: StateFlow<List<Deck>> = repository.allDecks
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val decksWithStats: StateFlow<List<DeckWithStats>> = combine(
+        allDecks,
+        allCards
+    ) { decks, cards ->
+        val cardsByDeckId = cards.groupBy { it.deckId }
+        decks.map { deck ->
+            val deckCards = cardsByDeckId[deck.id].orEmpty()
+            DeckWithStats(
+                deck = deck,
+                cardCount = deckCards.size,
+                masteredCount = deckCards.count { it.isMastered },
+                previewCards = deckCards.take(3)
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     val allCategories: StateFlow<List<String>> = repository.allCategories
         .stateIn(
@@ -83,18 +115,20 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
             initialValue = emptyList()
         )
 
-    // Filtered flashcards based on search & category
+    // Filtered flashcards based on selected deck, category, and search query
     val filteredCards: StateFlow<List<FlashCard>> = combine(
         allCards,
         _uiState
     ) { cards, state ->
         cards.filter { card ->
-            val matchesCategory = state.selectedCategory == null || card.category.equals(state.selectedCategory, ignoreCase = true)
+            val matchesDeck = state.selectedDeckId == null || card.deckId == state.selectedDeckId
+            val matchesCategory = state.selectedCategory == null ||
+                card.category.equals(state.selectedCategory, ignoreCase = true)
             val matchesSearch = state.searchQuery.isBlank() ||
-                    card.title.contains(state.searchQuery, ignoreCase = true) ||
-                    card.contentMarkdown.contains(state.searchQuery, ignoreCase = true) ||
-                    card.category.contains(state.searchQuery, ignoreCase = true)
-            matchesCategory && matchesSearch
+                card.title.contains(state.searchQuery, ignoreCase = true) ||
+                card.contentMarkdown.contains(state.searchQuery, ignoreCase = true) ||
+                card.category.contains(state.searchQuery, ignoreCase = true)
+            matchesDeck && matchesCategory && matchesSearch
         }
     }.stateIn(
         scope = viewModelScope,
@@ -103,6 +137,9 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     init {
+        viewModelScope.launch {
+            repository.syncUnassignedCardsToDecks()
+        }
         load7ActiveCards()
         loadCuratedUnsplashPhotos()
         start12hCountdownTicker()
@@ -150,13 +187,51 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun selectDeck(deckId: Long?) {
+        _uiState.update {
+            it.copy(
+                selectedDeckId = deckId,
+                selectedCategory = null
+            )
+        }
+    }
+
+    fun saveDeck(deck: Deck) {
+        viewModelScope.launch {
+            repository.saveDeck(deck)
+            load7ActiveCards()
+            FlashcardWidgetUpdater.updateAllWidgets(context)
+        }
+    }
+
+    fun toggleDeckPin(deck: Deck) {
+        viewModelScope.launch {
+            repository.toggleDeckPin(deck)
+        }
+    }
+
+    fun deleteDeck(deck: Deck, deleteCards: Boolean = false) {
+        viewModelScope.launch {
+            repository.deleteDeck(deck, deleteCards)
+            _uiState.update { state ->
+                if (state.selectedDeckId == deck.id) state.copy(selectedDeckId = null) else state
+            }
+            load7ActiveCards()
+            FlashcardWidgetUpdater.updateAllWidgets(context)
+        }
+    }
+
+    fun moveCardToDeck(card: FlashCard, targetDeck: Deck) {
+        viewModelScope.launch {
+            repository.moveCardToDeck(card, targetDeck)
+            load7ActiveCards()
+            FlashcardWidgetUpdater.updateAllWidgets(context)
+        }
+    }
+
     fun saveCard(card: FlashCard) {
         viewModelScope.launch {
-            if (card.id == 0L) {
-                repository.insertCard(card)
-            } else {
-                repository.updateCard(card)
-            }
+            repository.saveCardWithDeckSync(card)
             load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
@@ -283,10 +358,15 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun importSharedCards(cards: List<FlashCard>) {
+    fun importSharedCards(cards: List<FlashCard>, targetDeckId: Long? = null) {
         viewModelScope.launch {
             cards.forEach { card ->
-                repository.insertCard(card.copy(id = 0))
+                repository.saveCardWithDeckSync(
+                    card.copy(
+                        id = 0,
+                        deckId = targetDeckId
+                    )
+                )
             }
             load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
