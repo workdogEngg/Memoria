@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,9 +28,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,25 +42,43 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.util.CardMediaHelper
+import com.example.util.LinkPreviewMetadata
 
 private val NUMBERED_LIST_REGEX = Regex("^(\\d+\\.)\\s+(.*)$")
 private val TABLE_SEPARATOR_REGEX = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)+\\|?$")
+private val STANDALONE_IMAGE_REGEX = Regex("""^!\[(.*?)]\(([^)\s]+)\)$""") private val STANDALONE_LINK_REGEX = Regex("""^\[([^\]]+)]\(([^)\s]+)\)$""") private val STANDALONE_BARE_URL_REGEX = Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE) private val BARE_URL_TOKEN_REGEX = Regex("""https?://[^\s)\]>]+""", RegexOption.IGNORE_CASE)
 
 private sealed class MarkdownBlock {
     data object Blank : MarkdownBlock()
@@ -64,6 +90,8 @@ private sealed class MarkdownBlock {
     data class Checkbox(val indentLevel: Int, val checked: Boolean, val text: String) : MarkdownBlock()
     data class CodeBlock(val language: String, val code: String) : MarkdownBlock()
     data class Table(val headers: List<String>, val rows: List<List<String>>) : MarkdownBlock()
+    data class Image(val alt: String, val url: String) : MarkdownBlock()
+    data class LinkPreview(val label: String?, val url: String) : MarkdownBlock()
     data class Paragraph(val text: String) : MarkdownBlock()
 }
 
@@ -128,6 +156,17 @@ fun MarkdownRenderer(
                     textColor = textColor,
                     accentColor = accentColor
                 )
+                is MarkdownBlock.Image -> MarkdownImageView(
+                    alt = block.alt,
+                    url = block.url,
+                    textColor = textColor
+                )
+                is MarkdownBlock.LinkPreview -> MarkdownLinkPreviewCard(
+                    label = block.label,
+                    url = block.url,
+                    textColor = textColor,
+                    accentColor = accentColor
+                )
                 is MarkdownBlock.Paragraph -> {
                     val styled = remember(block.text, accentColor) {
                         parseInlineMarkdown(block.text, accentColor)
@@ -179,7 +218,7 @@ private fun parseMarkdownBlocks(markdown: String): List<MarkdownBlock> {
             TABLE_SEPARATOR_REGEX.matches(lines[index + 1].trim())
         ) {
             val headers = splitTableRow(trimmed)
-            index += 2 // skip header and separator
+            index += 2
             val rows = mutableListOf<List<String>>()
             while (index < lines.size) {
                 val rowTrimmed = lines[index].trim()
@@ -203,6 +242,38 @@ private fun parseMarkdownBlocks(markdown: String): List<MarkdownBlock> {
                 index++
             }
             blocks.add(MarkdownBlock.BlockQuote(quoteLines.joinToString("\n")))
+            continue
+        }
+
+        // Standalone Markdown image ![alt](url)
+        val imageMatch = STANDALONE_IMAGE_REGEX.matchEntire(trimmed)
+        if (imageMatch != null) {
+            blocks.add(
+                MarkdownBlock.Image(
+                    alt = imageMatch.groupValues[1].trim(),
+                    url = imageMatch.groupValues[2].trim()
+                )
+            )
+            index++
+            continue
+        }
+
+        // Standalone Markdown link [label](url) -> Rich Preview Card
+        val linkMatch = STANDALONE_LINK_REGEX.matchEntire(trimmed)
+        if (linkMatch != null) {
+            val label = linkMatch.groupValues[1].trim()
+            val url = linkMatch.groupValues[2].trim()
+            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                blocks.add(MarkdownBlock.LinkPreview(label = label, url = url))
+                index++
+                continue
+            }
+        }
+
+        // Standalone bare URL https://... -> Rich Preview Card
+        if (STANDALONE_BARE_URL_REGEX.matches(trimmed)) {
+            blocks.add(MarkdownBlock.LinkPreview(label = null, url = trimmed))
+            index++
             continue
         }
 
@@ -260,6 +331,343 @@ private fun splitTableRow(line: String): List<String> {
     if (cleaned.startsWith("|")) cleaned = cleaned.drop(1)
     if (cleaned.endsWith("|")) cleaned = cleaned.dropLast(1)
     return cleaned.split("|").map { it.trim() }
+}
+
+@Composable
+private fun MarkdownImageView(
+    alt: String,
+    url: String,
+    textColor: Color
+) {
+    val context = LocalContext.current
+    val resolvedModel = remember(url) { CardMediaHelper.resolveImageModel(context, url) }
+    var showFullscreen by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = textColor.copy(alpha = 0.05f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+            .clickable { showFullscreen = true }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(resolvedModel)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = alt.ifBlank { "Note image" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 240.dp)
+            )
+
+            if (alt.isNotBlank()) {
+                Text(
+                    text = alt,
+                    color = textColor.copy(alpha = 0.78f),
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+
+    if (showFullscreen) {
+        Dialog(
+            onDismissRequest = { showFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f))
+                    .clickable { showFullscreen = false }
+                    .padding(16.dp)
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(resolvedModel)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = alt.ifBlank { "Full image" },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .align(Alignment.Center)
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 4.dp)
+                ) {
+                    IconButton(onClick = { showFullscreen = false }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close preview",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                if (alt.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp)
+                    ) {
+                        Text(
+                            text = alt,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownLinkPreviewCard(
+    label: String?,
+    url: String,
+    textColor: Color,
+    accentColor: Color
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val normalizedUrl = remember(url) { CardMediaHelper.normalizeUrl(url) }
+    val ytVideoId = remember(normalizedUrl) { CardMediaHelper.extractYouTubeVideoId(normalizedUrl) }
+    val domain = remember(normalizedUrl) { CardMediaHelper.extractDomain(normalizedUrl) }
+
+    var metadata by remember(normalizedUrl) { mutableStateOf<LinkPreviewMetadata?>(null) }
+
+    LaunchedEffect(normalizedUrl) {
+        metadata = CardMediaHelper.fetchLinkMetadata(normalizedUrl)
+    }
+
+    fun openExternalLink() {
+        try {
+            uriHandler.openUri(normalizedUrl)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not open link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    if (ytVideoId != null) {
+        val thumbUrl = metadata?.imageUrl ?: CardMediaHelper.getYouTubeThumbUrl(ytVideoId)
+        val displayTitle = label?.takeIf { it.isNotBlank() && !it.startsWith("http", ignoreCase = true) }
+            ?: metadata?.title
+            ?: "YouTube Video"
+        val channelLabel = metadata?.subtitle?.takeIf { it.isNotBlank() } ?: "youtube.com"
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = textColor.copy(alpha = 0.06f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.dp, textColor.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                .clickable { openExternalLink() }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .background(Color(0xFF14141A))
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(thumbUrl)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = displayTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.45f)
+                                    )
+                                )
+                            )
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xE6FF0000),
+                        modifier = Modifier
+                            .size(46.dp)
+                            .align(Alignment.Center)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Watch on YouTube",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                    ) {
+                        Text(
+                            text = "YOUTUBE",
+                            color = Color.White,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = displayTitle,
+                            color = textColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = channelLabel,
+                            color = textColor.copy(alpha = 0.68f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Open video",
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    } else {
+        val displayTitle = label?.takeIf { it.isNotBlank() && !it.startsWith("http", ignoreCase = true) }
+            ?: metadata?.title
+            ?: domain
+        val subtitle = metadata?.subtitle?.takeIf { it.isNotBlank() } ?: domain
+        val previewImage = metadata?.imageUrl
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = accentColor.copy(alpha = 0.08f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 5.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .clickable { openExternalLink() }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!previewImage.isNullOrBlank()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(previewImage)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = displayTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accentColor.copy(alpha = 0.16f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Link,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayTitle,
+                        color = textColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open link",
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -450,7 +858,6 @@ private fun CodeBlockView(code: String, language: String) {
         color = Color(0xFF1E1E2E)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Subtle header bar with language tag + copy button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -484,7 +891,6 @@ private fun CodeBlockView(code: String, language: String) {
                 }
             }
 
-            // Horizontally scrollable code body
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -525,7 +931,6 @@ private fun MarkdownTableView(
                 .horizontalScroll(rememberScrollState())
         ) {
             Column {
-                // Header Row
                 Row(
                     modifier = Modifier
                         .background(accentColor.copy(alpha = 0.12f))
@@ -543,7 +948,6 @@ private fun MarkdownTableView(
                     }
                 }
 
-                // Body Rows
                 rows.forEachIndexed { rowIndex, row ->
                     if (rowIndex > 0 || headers.isNotEmpty()) {
                         HorizontalDivider(
@@ -571,8 +975,16 @@ private fun MarkdownTableView(
     }
 }
 
-// Parses ***bold italic***, **bold**, *italic*, _italic_, ~~strike~~, `code`, and [link](url)
+// Parses ***bold italic***, **bold**, *italic*, _italic_, ~~strike~~, `code`, clickable [link](url), and bare URLs
 fun parseInlineMarkdown(text: String, accentColor: Color): AnnotatedString {
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = accentColor,
+            textDecoration = TextDecoration.Underline,
+            fontWeight = FontWeight.SemiBold
+        )
+    )
+
     return buildAnnotatedString {
         var i = 0
         val len = text.length
@@ -650,7 +1062,7 @@ fun parseInlineMarkdown(text: String, accentColor: Color): AnnotatedString {
                     }
                 }
 
-                // Italic *text* or word-bounded _text_ (preserves snake_case identifiers)
+                // Italic *text* or word-bounded _text_
                 (text[i] == '*' || text[i] == '_') &&
                     (i + 1 < len && text[i + 1] != text[i] && !text[i + 1].isWhitespace()) &&
                     (text[i] == '*' || i == 0 || !text[i - 1].isLetterOrDigit()) -> {
@@ -670,24 +1082,36 @@ fun parseInlineMarkdown(text: String, accentColor: Color): AnnotatedString {
                     }
                 }
 
-                // Links [text](url)
+                // Clickable Markdown Links [text](url)
                 text[i] == '[' -> {
                     val closeBracket = text.indexOf("]", i + 1)
                     val openParen = if (closeBracket != -1) text.indexOf("(", closeBracket) else -1
                     val closeParen = if (openParen == closeBracket + 1) text.indexOf(")", openParen) else -1
 
-                    if (closeBracket > i + 1 && openParen == closeBracket + 1 && closeParen > openParen) {
+                    if (closeBracket > i + 1 && openParen == closeBracket + 1 && closeParen > openParen + 1) {
                         val linkText = text.substring(i + 1, closeBracket)
-                        withStyle(
-                            SpanStyle(
-                                color = accentColor,
-                                textDecoration = TextDecoration.Underline,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        ) {
+                        val rawLinkUrl = text.substring(openParen + 1, closeParen).trim()
+                        val safeUrl = CardMediaHelper.normalizeUrl(rawLinkUrl)
+                        withLink(LinkAnnotation.Url(url = safeUrl, styles = linkStyles)) {
                             append(linkText)
                         }
                         i = closeParen + 1
+                    } else {
+                        append(text[i])
+                        i++
+                    }
+                }
+
+                // Clickable Bare URLs https://... or http://...
+                text.startsWith("https://", i, ignoreCase = true) ||
+                    text.startsWith("http://", i, ignoreCase = true) -> {
+                    val match = BARE_URL_TOKEN_REGEX.matchAt(text, i)
+                    if (match != null) {
+                        val rawUrl = match.value.trimEnd('.', ',', ';', '!', '?')
+                        withLink(LinkAnnotation.Url(url = rawUrl, styles = linkStyles)) {
+                            append(rawUrl)
+                        }
+                        i += rawUrl.length
                     } else {
                         append(text[i])
                         i++

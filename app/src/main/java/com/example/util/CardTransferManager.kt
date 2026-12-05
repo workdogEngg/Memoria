@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
@@ -25,7 +26,7 @@ import java.util.zip.ZipOutputStream
 
 data class TransferManifest(
     val app: String = "Memoria",
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedBy: String,
     val userId: String,
     val exportDate: Long = System.currentTimeMillis(),
@@ -66,21 +67,24 @@ object CardTransferManager {
     }
 
     private fun writeCardsZipToStream(
+        context: Context,
         outputStream: OutputStream,
         cards: List<FlashCard>,
         userName: String,
         userId: String
     ) {
+        val (normalizedCards, localImageFiles) = CardMediaHelper.prepareCardsForExport(context, cards)
+
         val manifest = TransferManifest(
             exportedBy = userName,
             userId = userId,
             exportDate = System.currentTimeMillis(),
-            cardCount = cards.size,
+            cardCount = normalizedCards.size,
             isEncrypted = false
         )
 
         val manifestJson = manifestAdapter.toJson(manifest)
-        val cardsJson = cardListAdapter.toJson(cards)
+        val cardsJson = cardListAdapter.toJson(normalizedCards)
 
         ZipOutputStream(BufferedOutputStream(outputStream)).use { zos ->
             zos.putNextEntry(ZipEntry("manifest.json"))
@@ -90,11 +94,21 @@ object CardTransferManager {
             zos.putNextEntry(ZipEntry("cards.json"))
             zos.write(cardsJson.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
+
+            localImageFiles.forEach { (fileName, file) ->
+                if (file.exists() && file.isFile) {
+                    zos.putNextEntry(ZipEntry("images/$fileName"))
+                    FileInputStream(file).use { fis ->
+                        fis.copyTo(zos)
+                    }
+                    zos.closeEntry()
+                }
+            }
         }
     }
 
     /**
-     * Packages selected cards into an unencrypted .memoria.zip file inside cacheDir for sharing.
+     * Packages selected cards and their local images into a .memoria.zip file inside cacheDir.
      */
     suspend fun exportCardsToZip(
         context: Context,
@@ -105,13 +119,13 @@ object CardTransferManager {
         val transfersDir = File(context.cacheDir, "transfers").apply { mkdirs() }
         val zipFile = File(transfersDir, buildSuggestedZipFileName(cards.size, userName))
         FileOutputStream(zipFile).use { fos ->
-            writeCardsZipToStream(fos, cards, userName, userId)
+            writeCardsZipToStream(context, fos, cards, userName, userId)
         }
         zipFile
     }
 
     /**
-     * Writes selected cards directly to a user-chosen Storage Access Framework (SAF) Uri.
+     * Writes selected cards and their local images directly to a user-chosen SAF Uri.
      */
     suspend fun exportCardsToUri(
         context: Context,
@@ -123,7 +137,7 @@ object CardTransferManager {
         val outputStream = context.contentResolver.openOutputStream(destinationUri)
             ?: throw IllegalStateException("Unable to open destination file for writing")
         outputStream.use { stream ->
-            writeCardsZipToStream(stream, cards, userName, userId)
+            writeCardsZipToStream(context, stream, cards, userName, userId)
         }
     }
 
@@ -152,10 +166,10 @@ object CardTransferManager {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Memoria Deck Transfer (${cards.size} Cards from$userName)")
+                putExtra(Intent.EXTRA_SUBJECT, "Memoria Deck Transfer (${cards.size} Cards from $userName)")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Sharing ${cards.size} Memoria flashcards exported by$userName. Open with Memoria app to import!"
+                    "Sharing ${cards.size} Memoria flashcards exported by $userName. Open with Memoria app to import!"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -173,7 +187,7 @@ object CardTransferManager {
     }
 
     /**
-     * Imports cards from a selected .zip or .json Uri or Stream.
+     * Imports cards (and any bundled images/) from a selected .zip or .json Uri.
      */
     suspend fun importCardsFromUri(
         context: Context,
@@ -200,17 +214,28 @@ object CardTransferManager {
                     headerBytes[3] == 0x04.toByte()
 
                 if (isZip) {
+                    val imagesDir = CardMediaHelper.getCardImagesDir(context)
                     ZipInputStream(bufferedInput).use { zis ->
                         var entry: ZipEntry? = zis.nextEntry
                         while (entry != null) {
-                            when (entry.name) {
-                                "manifest.json" -> {
-                                    val json = zis.bufferedReader(Charsets.UTF_8).readText()
+                            val name = entry.name
+                            when {
+                                name == "manifest.json" -> {
+                                    val json = zis.readBytes().toString(Charsets.UTF_8)
                                     manifest = manifestAdapter.fromJson(json)
                                 }
-                                "cards.json" -> {
-                                    val json = zis.bufferedReader(Charsets.UTF_8).readText()
+                                name == "cards.json" -> {
+                                    val json = zis.readBytes().toString(Charsets.UTF_8)
                                     cards = cardListAdapter.fromJson(json) ?: emptyList()
+                                }
+                                !entry.isDirectory && name.startsWith("images/") -> {
+                                    val safeFileName = File(name.removePrefix("images/")).name
+                                    if (safeFileName.isNotBlank() && safeFileName != "." && safeFileName != "..") {
+                                        val outFile = File(imagesDir, safeFileName)
+                                        FileOutputStream(outFile).use { fos ->
+                                            zis.copyTo(fos)
+                                        }
+                                    }
                                 }
                             }
                             zis.closeEntry()
@@ -239,7 +264,12 @@ object CardTransferManager {
             e.printStackTrace()
         }
 
-        val sanitizedCards = cards.map { it.copy(id = 0) }
+        val sanitizedCards = cards.map { card ->
+            card.copy(
+                id = 0,
+                imageUrl = CardMediaHelper.resolveImportedBannerUrl(context, card.imageUrl)
+            )
+        }
         Pair(manifest, sanitizedCards)
     }
 }
