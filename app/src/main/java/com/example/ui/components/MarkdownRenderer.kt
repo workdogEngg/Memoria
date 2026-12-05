@@ -78,7 +78,10 @@ import com.example.util.LinkPreviewMetadata
 
 private val NUMBERED_LIST_REGEX = Regex("^(\\d+\\.)\\s+(.*)$")
 private val TABLE_SEPARATOR_REGEX = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)+\\|?$")
-private val STANDALONE_IMAGE_REGEX = Regex("""^!\[(.*?)]\(([^)\s]+)\)$""") private val STANDALONE_LINK_REGEX = Regex("""^\[([^\]]+)]\(([^)\s]+)\)$""") private val STANDALONE_BARE_URL_REGEX = Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE) private val BARE_URL_TOKEN_REGEX = Regex("""https?://[^\s)\]>]+""", RegexOption.IGNORE_CASE)
+private val STANDALONE_IMAGE_REGEX = Regex("""^!\[(.*?)]\(([^)\s]+)\)$""")
+private val STANDALONE_LINK_REGEX = Regex("""^\[([^\]]+)]\(([^)\s]+)\)$""")
+private val STANDALONE_BARE_URL_REGEX = Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE)
+private val BARE_URL_TOKEN_REGEX = Regex("""https?://[^\s)\]>]+""", RegexOption.IGNORE_CASE)
 
 private sealed class MarkdownBlock {
     data object Blank : MarkdownBlock()
