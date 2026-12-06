@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.data.model.FlashCard
 import com.example.data.preferences.PreferenceManager
 import com.example.ui.components.AppVaultLockOverlay
 import com.example.ui.components.MultiCardShareDialog
@@ -79,15 +80,18 @@ fun MainAppScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val filteredCards by viewModel.filteredCards.collectAsStateWithLifecycle()
     val allCards by viewModel.allCards.collectAsStateWithLifecycle()
+    val allDecks by viewModel.allDecks.collectAsStateWithLifecycle()
+    val decksWithStats by viewModel.decksWithStats.collectAsStateWithLifecycle()
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
 
     var showUserSettingsDialog by remember { mutableStateOf(false) }
     var showMultiShareDialog by remember { mutableStateOf(false) }
+    var exportCardsOverride by remember { mutableStateOf<List<FlashCard>?>(null) }
 
     val isLocked = !uiState.isVaultUnlocked && uiState.lockType != PreferenceManager.LOCK_NONE
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Dynamic Unsplash Background Layer
+        // Dynamic Background Layer
         AsyncImage(
             model = ImageRequest.Builder(context)
                 .data(uiState.backgroundImageUrl)
@@ -185,6 +189,7 @@ fun MainAppScreen(
                                 IconButton(
                                     onClick = {
                                         if (!isLocked) {
+                                            exportCardsOverride = null
                                             showMultiShareDialog = true
                                         }
                                     },
@@ -256,7 +261,7 @@ fun MainAppScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         SegmentedTabPill(
-                            label = "Cards & Notes",
+                            label = "Decks & Cards",
                             icon = if (uiState.currentTab == 0) Icons.Filled.Style else Icons.Outlined.Style,
                             selected = uiState.currentTab == 0,
                             onClick = { viewModel.setTab(0) },
@@ -281,15 +286,28 @@ fun MainAppScreen(
                     when (tab) {
                         0 -> CardsTabScreen(
                             uiState = uiState,
+                            allCards = allCards,
                             cards = filteredCards,
+                            decksWithStats = decksWithStats,
+                            allDecks = allDecks,
                             categories = categories,
                             onSearchChange = viewModel::setSearchQuery,
                             onCategorySelect = viewModel::selectCategory,
+                            onSelectDeck = viewModel::selectDeck,
+                            onSaveDeck = viewModel::saveDeck,
+                            onDeleteDeck = viewModel::deleteDeck,
+                            onExportDeck = { deckCards ->
+                                exportCardsOverride = deckCards
+                                showMultiShareDialog = true
+                            },
                             onSaveCard = viewModel::saveCard,
                             onDeleteCard = viewModel::deleteCard,
                             onTogglePin = viewModel::togglePin,
                             onMarkReviewed = viewModel::markReviewed,
-                            onOpenMultiShare = { showMultiShareDialog = true },
+                            onOpenMultiShare = {
+                                exportCardsOverride = null
+                                showMultiShareDialog = true
+                            },
                             onOpenProfileSettings = { showUserSettingsDialog = true }
                         )
 
@@ -326,20 +344,32 @@ fun MainAppScreen(
                 },
                 onOpenMultiShare = {
                     showUserSettingsDialog = false
+                    exportCardsOverride = null
                     showMultiShareDialog = true
                 },
                 onDismiss = { showUserSettingsDialog = false }
             )
         }
 
-        // Multi-card Transfer / Export Dialog (hidden if vault locks)
+        // Multi-card or Single-Deck Transfer / Export Dialog (hidden if vault locks)
         if (showMultiShareDialog && !isLocked) {
+            val cardsToExport = exportCardsOverride ?: allCards
+            val exportCategories = remember(cardsToExport, categories, exportCardsOverride) {
+                if (exportCardsOverride != null) {
+                    cardsToExport.map { it.category }.distinct()
+                } else {
+                    categories
+                }
+            }
             MultiCardShareDialog(
-                allCards = allCards,
-                categories = categories,
+                allCards = cardsToExport,
+                categories = exportCategories,
                 userName = uiState.userName,
                 userId = uiState.userId,
-                onDismiss = { showMultiShareDialog = false }
+                onDismiss = {
+                    showMultiShareDialog = false
+                    exportCardsOverride = null
+                }
             )
         }
 

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.PushPin
@@ -85,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.data.model.Deck
 import com.example.data.model.FlashCard
 import com.example.util.CardMediaHelper
 import kotlinx.coroutines.launch
@@ -95,6 +97,8 @@ private enum class ImageSearchTarget { NONE, BANNER, INLINE }
 @Composable
 fun CardEditorDialog(
     initialCard: FlashCard? = null,
+    decks: List<Deck> = emptyList(),
+    defaultDeckId: Long? = null,
     onSaveCard: (FlashCard) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -107,6 +111,17 @@ fun CardEditorDialog(
         }
     )
 
+    val initialDeck = remember(initialCard, defaultDeckId, decks) {
+        val targetId = initialCard?.deckId ?: defaultDeckId
+        if (targetId != null) {
+            decks.firstOrNull { it.id == targetId }
+        } else {
+            initialCard?.category?.let { cat ->
+                decks.firstOrNull { it.name.equals(cat, ignoreCase = true) }
+            }
+        }
+    }
+
     var title by remember { mutableStateOf(initialCard?.title ?: "") }
     var lastAutoFilledTitle by remember { mutableStateOf<String?>(null) }
     var markdownValue by remember {
@@ -114,9 +129,12 @@ fun CardEditorDialog(
         mutableStateOf(TextFieldValue(text = initialText, selection = TextRange(initialText.length)))
     }
     var imageUrl by remember { mutableStateOf<String?>(initialCard?.imageUrl) }
-    var category by remember { mutableStateOf(initialCard?.category ?: "General") }
+    var selectedDeckId by remember { mutableStateOf<Long?>(initialCard?.deckId ?: initialDeck?.id) }
+    var category by remember { mutableStateOf(initialCard?.category ?: initialDeck?.name ?: "General") }
     var isPinned by remember { mutableStateOf(initialCard?.isPinned ?: false) }
-    var colorHex by remember { mutableStateOf(initialCard?.colorHex ?: "#6366F1") }
+    var colorHex by remember {
+        mutableStateOf(initialCard?.colorHex ?: initialDeck?.accentColorHex ?: "#6366F1")
+    }
 
     // Quick YouTube / URL auto-fill state
     var quickImportUrl by remember { mutableStateOf("") }
@@ -233,6 +251,13 @@ fun CardEditorDialog(
         "General", "Science", "Coding", "Philosophy",
         "Languages", "Geography", "Lifestyle", "Study", "Art"
     )
+
+    val existingDeckNamesLower = remember(decks) {
+        decks.map { it.name.trim().lowercase() }.toSet()
+    }
+    val extraCategories = remember(existingDeckNamesLower) {
+        standardCategories.filter { it.lowercase() !in existingDeckNamesLower }
+    }
 
     val activeAccentColor = remember(colorHex) {
         try {
@@ -735,9 +760,9 @@ fun CardEditorDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Category Selection
+                // Deck / Stack Selection
                 Text(
-                    text = "Category",
+                    text = if (decks.isNotEmpty()) "Card Stack / Deck" else "Stack / Category",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -747,15 +772,47 @@ fun CardEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    standardCategories.forEach { cat ->
+                    decks.forEach { deck ->
+                        val isSelected = selectedDeckId == deck.id ||
+                            (selectedDeckId == null && category.equals(deck.name, ignoreCase = true))
                         FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat, fontSize = 12.sp) },
+                            selected = isSelected,
+                            onClick = {
+                                selectedDeckId = deck.id
+                                category = deck.name
+                                if (initialCard == null) {
+                                    colorHex = deck.accentColorHex
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Style,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            label = { Text(deck.name, fontSize = 12.sp, maxLines = 1) },
                             shape = RoundedCornerShape(10.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                    }
+
+                    extraCategories.forEach { cat ->
+                        val isSelected = selectedDeckId == null && category.equals(cat, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedDeckId = null
+                                category = cat
+                            },
+                            label = { Text(cat, fontSize = 12.sp, maxLines = 1) },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         )
                     }
@@ -835,14 +892,16 @@ fun CardEditorDialog(
                                 imageUrl = imageUrl,
                                 category = category,
                                 isPinned = isPinned,
-                                colorHex = colorHex
+                                colorHex = colorHex,
+                                deckId = selectedDeckId
                             ) ?: FlashCard(
                                 title = title.trim(),
                                 contentMarkdown = markdownValue.text.trim(),
                                 imageUrl = imageUrl,
                                 category = category,
                                 isPinned = isPinned,
-                                colorHex = colorHex
+                                colorHex = colorHex,
+                                deckId = selectedDeckId
                             )
                             onSaveCard(card)
                             onDismiss()
@@ -1075,7 +1134,7 @@ fun CardEditorDialog(
                         value = inlineLinkUrlInput,
                         onValueChange = { inlineLinkUrlInput = it },
                         label = { Text("URL *") },
-                        placeholder = { Text("[https://youtu.be/](https://youtu.be/)... or article URL") },
+                        placeholder = { Text("https://youtu.be/... or article URL") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
