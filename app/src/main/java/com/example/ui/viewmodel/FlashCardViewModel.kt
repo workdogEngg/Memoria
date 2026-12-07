@@ -35,7 +35,7 @@ data class FlashCardUiState(
     val unsplashSearchResults: List<UnsplashPhoto> = emptyList(),
     val isSearchingUnsplash: Boolean = false,
     val unsplashSearchQuery: String = "",
-    val userName: String = "Memoria Scholar",
+    val userName: String = "Flash User",
     val userId: String = "",
     val userAvatarEmoji: String = "🧠",
     val lockType: String = PreferenceManager.LOCK_NONE, // NONE, PIN, BIOMETRIC

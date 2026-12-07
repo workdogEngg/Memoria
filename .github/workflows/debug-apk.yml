@@ -33,16 +33,35 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Restore persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flash-debug.keystore"
+            echo "DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/flash-debug.keystore" >> "$GITHUB_ENV"
+          fi
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
       - name: Build Debug APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          DEBUG_STORE_PASSWORD: android
+          DEBUG_KEY_ALIAS: androiddebugkey
+          DEBUG_KEY_PASSWORD: android
         run: ./gradlew assembleDebug --no-daemon --console=plain
+
+      - name: Stamp Debug APK filename
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/Flash-debug-b${{ github.run_number }}.apk"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: memoria-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: flash-debug-b${{ github.run_number }}
+          path: dist/Flash-debug-b${{ github.run_number }}.apk
           if-no-files-found: error
           retention-days: 14

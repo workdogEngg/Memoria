@@ -27,7 +27,7 @@ class UnsplashService {
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
-    private val userAgent = "MemoriaAndroidApp/1.0 (https://github.com/workdogEngg/Memoria)"
+    private val userAgent = "FlashAndroidApp/1.0 (https://github.com/workdogEngg/flash)"
     private val searchCache = ConcurrentHashMap<String, List<UnsplashPhoto>>()
 
     val curatedPresets = listOf(

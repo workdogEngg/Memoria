@@ -78,14 +78,14 @@ class PreferenceManager(context: Context) {
         set(value) = prefs.edit().putInt(KEY_WIDGET_CARD_LIMIT, value.coerceIn(3, 15)).apply()
 
     var userName: String
-        get() = prefs.getString(KEY_USER_NAME, "Memoria Scholar") ?: "Memoria Scholar"
+        get() = prefs.getString(KEY_USER_NAME, "Flash User") ?: "Flash User"
         set(value) = prefs.edit().putString(KEY_USER_NAME, value.trim()).apply()
 
     var userId: String
         get() {
             var id = prefs.getString(KEY_USER_ID, "") ?: ""
             if (id.isBlank()) {
-                id = "MEMORIA-" + java.util.UUID.randomUUID().toString().substring(0, 8).uppercase()
+                id = "FLASH-" + java.util.UUID.randomUUID().toString().substring(0, 8).uppercase()
                 prefs.edit().putString(KEY_USER_ID, id).apply()
             }
             return id

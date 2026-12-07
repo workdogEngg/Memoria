@@ -18,7 +18,7 @@ object BiometricAuthHelper {
 
     fun promptBiometric(
         activity: FragmentActivity,
-        title: String = "Unlock Memoria",
+        title: String = "Unlock Flash",
         subtitle: String = "Scan your fingerprint or face to unlock your vault",
         onSuccess: () -> Unit,
         onError: (String) -> Unit

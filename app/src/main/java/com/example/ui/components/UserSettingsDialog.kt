@@ -262,7 +262,7 @@ fun UserSettingsDialog(
                         // Row 4: Import Deck
                         SettingsHubRow(
                             title = "Import Deck",
-                            subtitle = if (isProcessingFile) "Reading deck file..." else "Restore from .memoria.zip or .json",
+                            subtitle = if (isProcessingFile) "Reading deck file..." else "Restore from .zip or .json",
                             leadingIcon = Icons.Filled.Download,
                             isLoading = isProcessingFile,
                             enabled = !isProcessingFile,
@@ -525,7 +525,7 @@ private fun ProfileEditorDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            val cleanName = nameInput.trim().ifBlank { "Memoria Scholar" }
+                            val cleanName = nameInput.trim().ifBlank { "Flash User" }
                             onSave(cleanName, avatarInput)
                         },
                         shape = RoundedCornerShape(12.dp)

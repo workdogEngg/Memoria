@@ -113,7 +113,7 @@ fun AppVaultLockOverlay(
         if (activity != null) {
             BiometricAuthHelper.promptBiometric(
                 activity = activity,
-                title = "Unlock Memoria",
+                title = "Unlock Flash",
                 subtitle = "Scan your fingerprint or face to access your vault",
                 onSuccess = { onUnlocked() },
                 onError = { err -> triggerErrorShake(err) }

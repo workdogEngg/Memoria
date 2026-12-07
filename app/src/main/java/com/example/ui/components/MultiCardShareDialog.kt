@@ -215,7 +215,7 @@ fun MultiCardShareDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Save locally or share • .memoria.zip",
+                                text = "Save locally or share • .zip",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
@@ -600,7 +600,7 @@ fun MultiCardShareDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Unencrypted .memoria.zip",
+                        text = "Unencrypted .zip",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

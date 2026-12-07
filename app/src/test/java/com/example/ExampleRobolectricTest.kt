@@ -24,7 +24,7 @@ class ExampleRobolectricTest {
     fun `read string from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("Memoria", appName)
+        assertTrue(appName.startsWith("Flash"))
     }
 
     @Test
@@ -41,7 +41,7 @@ class ExampleRobolectricTest {
         assertEquals("🚀", prefs.userAvatarEmoji)
         assertEquals(PreferenceManager.LOCK_PIN, prefs.lockType)
         assertEquals("1234", prefs.securityPin)
-        assertTrue(prefs.userId.startsWith("MEMORIA-"))
+        assertTrue(prefs.userId.startsWith("FLASH-"))
 
         // Test switching to Biometric lock disables PIN mode
         prefs.isBiometricEnabled = true
@@ -63,7 +63,7 @@ class ExampleRobolectricTest {
         assertTrue(formattedText.contains("What is Quantum Entanglement?"))
         assertTrue(formattedText.contains("Physics"))
         assertTrue(formattedText.contains("Entanglement"))
-        assertTrue(formattedText.contains("Shared via Memoria"))
+        assertTrue(formattedText.contains("Shared via Flash"))
         assertTrue(formattedText.contains("Alex"))
     }
 
@@ -91,11 +91,11 @@ class ExampleRobolectricTest {
             context = context,
             cards = cards,
             userName = "Dr. Jane",
-            userId = "MEMORIA-TEST"
+            userId = "FLASH-TEST"
         )
 
         assertTrue(zipFile.exists())
         assertTrue(zipFile.length() > 0)
-        assertTrue(zipFile.name.endsWith(".memoria.zip"))
+        assertTrue(zipFile.name.endsWith(".zip"))
     }
 }

@@ -25,14 +25,14 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 data class TransferManifest(
-    val app: String = "Memoria",
+    val app: String = "Flash",
     val version: Int = 2,
     val exportedBy: String,
     val userId: String,
     val exportDate: Long = System.currentTimeMillis(),
     val cardCount: Int,
     val isEncrypted: Boolean = false,
-    val description: String = "Memoria unencrypted deck transfer package"
+    val description: String = "Flash unencrypted deck transfer package"
 )
 
 data class ImportResult(
@@ -63,7 +63,7 @@ object CardTransferManager {
     fun buildSuggestedZipFileName(cardCount: Int, userName: String): String {
         val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
         val cleanName = userName.replace(Regex("[^a-zA-Z0-9_]"), "_").take(15).ifBlank { "User" }
-        return "Memoria_${cleanName}_${cardCount}Cards_$timeStamp.memoria.zip"
+        return "Flash_${cleanName}_${cardCount}Cards_$timeStamp.zip"
     }
 
     private fun writeCardsZipToStream(
@@ -108,7 +108,7 @@ object CardTransferManager {
     }
 
     /**
-     * Packages selected cards and their local images into a .memoria.zip file inside cacheDir.
+     * Packages selected cards and their local images into a .zip file inside cacheDir.
      */
     suspend fun exportCardsToZip(
         context: Context,
@@ -166,10 +166,10 @@ object CardTransferManager {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Memoria Deck Transfer (${cards.size} Cards from $userName)")
+                putExtra(Intent.EXTRA_SUBJECT, "Flash Deck Transfer (${cards.size} Cards from $userName)")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Sharing ${cards.size} Memoria flashcards exported by $userName. Open with Memoria app to import!"
+                    "Sharing ${cards.size} Flash cards exported by $userName. Open with Flash app to import!"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

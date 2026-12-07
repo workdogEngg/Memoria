@@ -163,7 +163,7 @@ fun MainAppScreen(
                     },
                     title = {
                         Text(
-                            text = "Memoria",
+                            text = "Flash",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,

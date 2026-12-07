@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Memoria"
+rootProject.name = "Flash"
 
 include(":app")

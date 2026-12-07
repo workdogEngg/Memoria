@@ -45,7 +45,7 @@ object CardShareHelper {
             append("📁 Category: *${card.category.trim()}*\n\n")
             append("📝 *Answer / Notes*:\n")
             append(cleanMarkdown)
-            append("\n\n— Shared via Memoria$authorTag")
+            append("\n\n— Shared via Flash$authorTag")
         }
     }
 
@@ -55,7 +55,7 @@ object CardShareHelper {
     fun copyToClipboard(context: Context, card: FlashCard, authorName: String? = null) {
         val text = formatCardText(card, authorName)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("Memoria Flashcard", text)
+        val clip = ClipData.newPlainText("Flash Card", text)
         clipboard.setPrimaryClip(clip)
         Toast.makeText(context, "Card text copied to clipboard!", Toast.LENGTH_SHORT).show()
     }

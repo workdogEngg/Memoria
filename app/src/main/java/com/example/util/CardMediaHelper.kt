@@ -28,9 +28,9 @@ data class LinkPreviewMetadata(
 
 object CardMediaHelper {
 
-    const val MEMORIA_IMG_SCHEME = "memoria_img://"
+    const val FLASH_IMG_SCHEME = "flash_img://"
     private const val CARD_IMAGES_DIR = "card_images"
-    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) MemoriaApp/1.0"
+    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) FlashApp/1.0"
     private const val MAX_HTML_BYTES = 96 * 1024
 
     private val client = OkHttpClient.Builder()
@@ -86,21 +86,21 @@ object CardMediaHelper {
     }
 
     /**
-     * Stores an inline Markdown image locally and returns a portable memoria_img:// reference.
+     * Stores an inline Markdown image locally and returns a portable flash_img:// reference.
      */
     fun copyUriToInlineImageRef(context: Context, uri: Uri): String? {
         val file = copyUriToImagesDir(context, uri, "inline") ?: return null
-        return "$MEMORIA_IMG_SCHEME${file.name}"
+        return "$FLASH_IMG_SCHEME${file.name}"
     }
 
     /**
-     * Resolves a memoria_img:// ref, absolute file path, or remote URL into a Coil-compatible model.
+     * Resolves a flash_img:// ref, absolute file path, or remote URL into a Coil-compatible model.
      */
     fun resolveImageModel(context: Context, imageRef: String): Any {
         val trimmed = imageRef.trim()
         return when {
-            trimmed.startsWith(MEMORIA_IMG_SCHEME) -> {
-                val safeName = File(trimmed.removePrefix(MEMORIA_IMG_SCHEME)).name
+            trimmed.startsWith(FLASH_IMG_SCHEME) -> {
+                val safeName = File(trimmed.removePrefix(FLASH_IMG_SCHEME)).name
                 val inSubdir = File(getCardImagesDir(context), safeName)
                 if (inSubdir.exists()) inSubdir else File(context.filesDir, safeName)
             }
@@ -110,7 +110,7 @@ object CardMediaHelper {
     }
 
     /**
-     * Normalizes local banner/inline image references for portable .memoria.zip export and collects
+     * Normalizes local banner/inline image references for portable .zip export and collects
      * all referenced local files to bundle under images/.
      */
     fun prepareCardsForExport(
@@ -121,11 +121,11 @@ object CardMediaHelper {
         val imagesDir = getCardImagesDir(context)
 
         val normalizedCards = cards.map { card ->
-            // 1. Collect inline memoria_img:// references from Markdown
+            // 1. Collect inline flash_img:// references from Markdown
             INLINE_IMAGE_REGEX.findAll(card.contentMarkdown).forEach { match ->
                 val ref = match.groupValues[1].trim()
-                if (ref.startsWith(MEMORIA_IMG_SCHEME)) {
-                    val safeName = File(ref.removePrefix(MEMORIA_IMG_SCHEME)).name
+                if (ref.startsWith(FLASH_IMG_SCHEME)) {
+                    val safeName = File(ref.removePrefix(FLASH_IMG_SCHEME)).name
                     if (safeName.isNotBlank()) {
                         val candidate = File(imagesDir, safeName).takeIf { it.exists() }
                             ?: File(context.filesDir, safeName).takeIf { it.exists() }
@@ -136,12 +136,12 @@ object CardMediaHelper {
                 }
             }
 
-            // 2. Collect local banner image and normalize its path to memoria_img:// in the ZIP
+            // 2. Collect local banner image and normalize its path to flash_img:// in the ZIP
             val rawBanner = card.imageUrl?.trim()
             val normalizedBanner = when {
                 rawBanner.isNullOrBlank() -> rawBanner
-                rawBanner.startsWith(MEMORIA_IMG_SCHEME) -> {
-                    val safeName = File(rawBanner.removePrefix(MEMORIA_IMG_SCHEME)).name
+                rawBanner.startsWith(FLASH_IMG_SCHEME) -> {
+                    val safeName = File(rawBanner.removePrefix(FLASH_IMG_SCHEME)).name
                     val candidate = File(imagesDir, safeName).takeIf { it.exists() }
                         ?: File(context.filesDir, safeName).takeIf { it.exists() }
                     if (candidate != null && safeName.isNotBlank()) {
@@ -154,7 +154,7 @@ object CardMediaHelper {
                     if (localFile.exists() && localFile.isFile) {
                         val safeName = localFile.name
                         filesToBundle[safeName] = localFile
-                        "$MEMORIA_IMG_SCHEME$safeName"
+                        "$FLASH_IMG_SCHEME$safeName"
                     } else {
                         rawBanner
                     }
@@ -173,12 +173,12 @@ object CardMediaHelper {
     }
 
     /**
-     * Converts a memoria_img:// banner reference back to a local absolute path after ZIP import.
+     * Converts a flash_img:// banner reference back to a local absolute path after ZIP import.
      */
     fun resolveImportedBannerUrl(context: Context, rawBanner: String?): String? {
         val trimmed = rawBanner?.trim() ?: return null
-        if (!trimmed.startsWith(MEMORIA_IMG_SCHEME)) return trimmed
-        val safeName = File(trimmed.removePrefix(MEMORIA_IMG_SCHEME)).name
+        if (!trimmed.startsWith(FLASH_IMG_SCHEME)) return trimmed
+        val safeName = File(trimmed.removePrefix(FLASH_IMG_SCHEME)).name
         if (safeName.isBlank()) return trimmed
         return File(getCardImagesDir(context), safeName).absolutePath
     }
