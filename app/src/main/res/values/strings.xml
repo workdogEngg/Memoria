@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Flash</string>
+    <string name="widget_name">Flash Deck (7 Cards)</string>
+    <string name="widget_description">Displays 7 random flashcards renewed every 12 hours with slide controls and custom background.</string>
 </resources>
