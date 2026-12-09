@@ -8,7 +8,7 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
-val appVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+val appVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.1"
 val appVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 
 android {
@@ -54,7 +54,8 @@ android {
 
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Release version name (e.g., 1.0.0)"
+        description: "Release version name (e.g., 0.1.1)"
         required: true
-        default: "1.0.0"
+        default: "0.1.1"
       version_code:
         description: "Numeric versionCode (leave empty to use run number)"
         required: false
@@ -70,7 +70,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon --parallel --build-cache --console=plain
+        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon --parallel --build-cache --console=plain
 
       - name: Stamp Release APK filename
         run: |
