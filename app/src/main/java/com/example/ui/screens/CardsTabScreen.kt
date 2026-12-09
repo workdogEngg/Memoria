@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,16 +39,19 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,7 +59,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,10 +83,11 @@ import com.example.ui.components.DeckEditorDialog
 import com.example.ui.components.DeckStackCard
 import com.example.ui.components.FlashCardItem
 import com.example.ui.components.FlashcardDeckViewerDialog
+import com.example.ui.components.PracticeSetupDialog
 import com.example.ui.components.SingleCardShareDialog
 import com.example.ui.viewmodel.FlashCardUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CardsTabScreen(
     uiState: FlashCardUiState,
@@ -109,11 +112,6 @@ fun CardsTabScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
-    val isFabExpanded by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 80
-        }
-    }
 
     var editingCard by remember { mutableStateOf<FlashCard?>(null) }
     var sharingCard by remember { mutableStateOf<FlashCard?>(null) }
@@ -121,6 +119,7 @@ fun CardsTabScreen(
 
     var showCreateDeckDialog by remember { mutableStateOf(false) }
     var editingDeckWithStats by remember { mutableStateOf<DeckWithStats?>(null) }
+    var showPracticeSetupDialog by remember { mutableStateOf(false) }
     var studyingDeckCards by remember { mutableStateOf<List<FlashCard>?>(null) }
 
     val activeDeckWithStats = remember(decksWithStats, uiState.selectedDeckId) {
@@ -142,7 +141,7 @@ fun CardsTabScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("cards_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Active Deck Detail Header OR Stacks Carousel Overview
@@ -178,7 +177,7 @@ fun CardsTabScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Style,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -186,13 +185,13 @@ fun CardsTabScreen(
                                     text = "Card Stacks (${decksWithStats.size})",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
                             FilledTonalButton(
                                 onClick = { showCreateDeckDialog = true },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.small,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
@@ -216,8 +215,8 @@ fun CardsTabScreen(
 
                         if (decksWithStats.isEmpty()) {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
                                 border = BorderStroke(
                                     1.dp,
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -240,14 +239,14 @@ fun CardsTabScreen(
                                         )
                                         Text(
                                             text = "Create decks by subject to track mastery and study one stack at a time.",
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Button(
                                         onClick = { showCreateDeckDialog = true },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = MaterialTheme.shapes.small,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
                                         Text("Create", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -323,10 +322,10 @@ fun CardsTabScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         ),
@@ -361,7 +360,7 @@ fun CardsTabScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.small,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -376,7 +375,7 @@ fun CardsTabScreen(
                                         if (isSelected) onCategorySelect(null) else onCategorySelect(category)
                                     },
                                     label = { Text(category, maxLines = 1) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -392,12 +391,12 @@ fun CardsTabScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f))
                             .border(
                                 width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(14.dp)
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                shape = MaterialTheme.shapes.small
                             )
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -416,8 +415,7 @@ fun CardsTabScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "${cards.size} Cards",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
@@ -426,7 +424,7 @@ fun CardsTabScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "• $pinnedCount Pinned",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.tertiary,
                                     maxLines = 1
                                 )
@@ -436,7 +434,7 @@ fun CardsTabScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "• $masteredCount Mastered",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -470,9 +468,9 @@ fun CardsTabScreen(
             if (cards.isEmpty()) {
                 item {
                     ElevatedCard(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -488,7 +486,7 @@ fun CardsTabScreen(
                             Icon(
                                 Icons.Filled.Style,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                                 modifier = Modifier.size(44.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
@@ -507,8 +505,8 @@ fun CardsTabScreen(
                             Text(
                                 text = when {
                                     hasActiveFilter -> "Try a different keyword or clear your active filters."
-                                    activeDeckWithStats != null -> "Tap '+ Add to Stack' below to create the first card in this deck."
-                                    else -> "Tap '+ New Card' below to create your first markdown flashcard."
+                                    activeDeckWithStats != null -> "Tap '+' below to add the first card to this stack."
+                                    else -> "Tap '+' below to create your first markdown flashcard."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -522,7 +520,7 @@ fun CardsTabScreen(
                                         onSearchChange("")
                                         onCategorySelect(null)
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text("Clear Filters", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
@@ -544,23 +542,78 @@ fun CardsTabScreen(
             }
         }
 
-        // Auto-collapsing Floating Action Button
-        ExtendedFloatingActionButton(
-            onClick = { showCreateCardDialog = true },
-            expanded = isFabExpanded,
-            icon = { Icon(Icons.Filled.Add, contentDescription = "Create Card") },
-            text = {
-                Text(
-                    text = if (activeDeckWithStats != null) "Add to Stack" else "New Card",
-                    fontWeight = FontWeight.Bold
-                )
+        // M3 Expressive Floating Bottom Dock (Practice + New Stack + Create Card FAB)
+        HorizontalFloatingToolbar(
+            expanded = true,
+            floatingActionButton = {
+                FloatingToolbarDefaults.StandardFloatingActionButton(
+                    onClick = { showCreateCardDialog = true },
+                    modifier = Modifier.testTag("fab_create_card")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = if (activeDeckWithStats != null) "Add to Stack" else "New Card"
+                    )
+                }
             },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .testTag("fab_create_card")
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp)
+        ) {
+            FilledTonalButton(
+                onClick = { showPracticeSetupDialog = true },
+                enabled = allCards.isNotEmpty(),
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("toolbar_practice_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Practice",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            IconButton(
+                onClick = { showCreateDeckDialog = true },
+                modifier = Modifier.testTag("toolbar_new_stack_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CreateNewFolder,
+                    contentDescription = "New Stack"
+                )
+            }
+        }
+    }
+
+    // Practice Scope Chooser (All Decks & Cards vs Choose Decks & Cards)
+    if (showPracticeSetupDialog) {
+        PracticeSetupDialog(
+            allCards = allCards,
+            decksWithStats = decksWithStats,
+            initialDeckId = uiState.selectedDeckId,
+            onStartPractice = { selectedCards ->
+                showPracticeSetupDialog = false
+                if (selectedCards.isNotEmpty()) {
+                    studyingDeckCards = selectedCards
+                }
+            },
+            onDismiss = { showPracticeSetupDialog = false }
         )
     }
 
@@ -605,7 +658,7 @@ fun CardsTabScreen(
         )
     }
 
-    // Deck-scoped Flashcard Shuffler / Study Session
+    // Practice Session Viewer
     if (studyingDeckCards != null) {
         FlashcardDeckViewerDialog(
             allCards = studyingDeckCards!!,
@@ -624,6 +677,7 @@ fun CardsTabScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActiveDeckHeaderCard(
     deckWithStats: DeckWithStats,
@@ -644,13 +698,13 @@ private fun ActiveDeckHeaderCard(
     val masteryPercent = (deckWithStats.masteryProgress * 100f).toInt().coerceIn(0, 100)
 
     ElevatedCard(
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.2.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+            .border(1.2.dp, accentColor.copy(alpha = 0.55f), MaterialTheme.shapes.large)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -694,7 +748,7 @@ private fun ActiveDeckHeaderCard(
                                 text = deck.description.ifBlank {
                                     "${deckWithStats.cardCount} cards • ${deckWithStats.masteredCount} mastered"
                                 },
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -723,28 +777,26 @@ private fun ActiveDeckHeaderCard(
                 ) {
                     Text(
                         text = "${deckWithStats.masteredCount} of ${deckWithStats.cardCount} mastered",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "$masteryPercent%",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = accentColor
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     progress = { deckWithStats.masteryProgress.coerceIn(0f, 1f) },
                     color = accentColor,
-                    trackColor = accentColor.copy(alpha = 0.16f),
-                    strokeCap = StrokeCap.Round,
+                    trackColor = accentColor.copy(alpha = 0.18f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .height(10.dp)
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -766,7 +818,7 @@ private fun ActiveDeckHeaderCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Study Stack", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text("Practice Stack", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
 
                     FilledTonalButton(
