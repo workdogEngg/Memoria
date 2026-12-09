@@ -1,59 +1,65 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import com.example.data.preferences.PreferenceManager
+import com.materialkolor.material3.DynamicMaterialExpressiveTheme
 
-private val DarkColorScheme = darkColorScheme(
-    primary = ImmersivePrimary,
-    onPrimary = ImmersiveOnPrimary,
-    primaryContainer = ImmersivePrimaryContainer,
-    onPrimaryContainer = ImmersiveOnPrimaryContainer,
-    secondary = ImmersiveSecondary,
-    onSecondary = ImmersiveOnSecondary,
-    secondaryContainer = ImmersiveSecondaryContainer,
-    onSecondaryContainer = ImmersiveOnSecondaryContainer,
-    tertiary = ImmersiveTertiary,
-    onTertiary = ImmersiveOnTertiary,
-    tertiaryContainer = ImmersiveTertiaryContainer,
-    onTertiaryContainer = ImmersiveOnTertiaryContainer,
-    background = ImmersiveBackground,
-    onBackground = ImmersiveOnSurface,
-    surface = ImmersiveSurface,
-    onSurface = ImmersiveOnSurface,
-    surfaceVariant = ImmersiveSurfaceVariant,
-    onSurfaceVariant = ImmersiveOnSurfaceVariant,
-    outline = ImmersiveOutline,
-    outlineVariant = ImmersiveOutlineVariant
-)
+enum class AppThemeMode(val prefValue: String, val label: String) {
+    SYSTEM(PreferenceManager.THEME_SYSTEM, "System"),
+    LIGHT(PreferenceManager.THEME_LIGHT, "Light"),
+    DARK(PreferenceManager.THEME_DARK, "Dark");
 
-private val LightColorScheme = DarkColorScheme
+    companion object {
+        fun fromPref(value: String?): AppThemeMode =
+            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+val LocalFlashDarkTheme = staticCompositionLocalOf { true }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun FlashTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    seedColor: Color = FlashDefaultSeedColor,
+    animate: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val useDarkTheme = when (themeMode) {
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
+
+    CompositionLocalProvider(LocalFlashDarkTheme provides useDarkTheme) {
+        DynamicMaterialExpressiveTheme(
+            seedColor = seedColor,
+            motionScheme = MotionScheme.expressive(),
+            isDark = useDarkTheme,
+            shapes = FlashShapes,
+            typography = FlashTypography,
+            animate = animate,
+            content = content
+        )
+    }
+}
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = true, // Default to rich dark mode for aesthetic wallpaper contrast
-    dynamicColor: Boolean = false,
+    darkTheme: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
+    FlashTheme(
+        themeMode = if (darkTheme) AppThemeMode.DARK else AppThemeMode.LIGHT,
+        seedColor = FlashDefaultSeedColor,
+        animate = false,
         content = content
     )
 }

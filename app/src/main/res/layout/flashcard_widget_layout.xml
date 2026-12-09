@@ -40,7 +40,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="12H DECK • CARD 1 OF 7"
+                android:text="FLASH • CARD 1 OF 7"
                 android:textColor="#818CF8"
                 android:textSize="11sp"
                 android:textStyle="bold" />

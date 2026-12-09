@@ -7,12 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.widget.RemoteViews
-import coil.ImageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.FlashCardDatabase
@@ -49,7 +50,7 @@ object FlashcardWidgetUpdater {
         val prefManager = PreferenceManager(context)
         val repository = FlashCardRepository(database.flashCardDao(), prefManager)
 
-        // Get 7 active cards (will rotate if 12h passed)
+        // Get active widget cards
         val activeCards = repository.get7ActiveCards()
         val bgUrl = prefManager.backgroundImageUrl
 
@@ -68,7 +69,7 @@ object FlashcardWidgetUpdater {
 
             if (activeCards.isEmpty()) {
                 // Empty state
-                views.setTextViewText(R.id.widget_batch_badge, "12H DECK • NO CARDS")
+                views.setTextViewText(R.id.widget_batch_badge, "FLASH • NO CARDS")
                 views.setTextViewText(R.id.widget_card_side_badge, "EMPTY DECK")
                 views.setTextViewText(R.id.widget_card_title, "No Flashcards Found")
                 views.setTextViewText(
@@ -86,7 +87,7 @@ object FlashcardWidgetUpdater {
                 // Batch Badge
                 views.setTextViewText(
                     R.id.widget_batch_badge,
-                    "12H DECK • CARD ${currentIndex + 1} OF $totalCards • ${currentCard.category.uppercase()}"
+                    "FLASH • CARD ${currentIndex + 1} OF $totalCards • ${currentCard.category.uppercase()}"
                 )
 
                 // Indicator
@@ -181,7 +182,7 @@ object FlashcardWidgetUpdater {
         views.setOnClickPendingIntent(R.id.widget_btn_flip, flipPending)
         views.setOnClickPendingIntent(R.id.widget_card_click_area, flipPending)
 
-        // Refresh 12H Deck Intent
+        // Refresh Deck Intent
         val refreshIntent = Intent(context, FlashcardAppWidgetProvider::class.java).apply {
             action = FlashcardAppWidgetProvider.ACTION_REFRESH_DECK
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -222,7 +223,7 @@ object FlashcardWidgetUpdater {
                 }
             }
             // Network image using Coil
-            val loader = ImageLoader(context)
+            val loader = SingletonImageLoader.get(context)
             val request = ImageRequest.Builder(context)
                 .data(urlOrPath)
                 .size(targetWidth, targetHeight)
@@ -230,7 +231,7 @@ object FlashcardWidgetUpdater {
                 .build()
             val result = loader.execute(request)
             if (result is SuccessResult) {
-                return@withContext (result.drawable as? BitmapDrawable)?.bitmap
+                return@withContext result.image.toBitmap()
             }
         } catch (e: Exception) {
             e.printStackTrace()

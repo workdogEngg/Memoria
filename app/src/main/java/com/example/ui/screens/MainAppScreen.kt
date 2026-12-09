@@ -1,22 +1,14 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -25,14 +17,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +46,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,13 +55,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.data.model.FlashCard
 import com.example.data.preferences.PreferenceManager
 import com.example.ui.components.AppVaultLockOverlay
 import com.example.ui.components.MultiCardShareDialog
 import com.example.ui.components.UserSettingsDialog
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.LocalFlashDarkTheme
 import com.example.ui.viewmodel.FlashCardViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +73,7 @@ fun MainAppScreen(
     viewModel: FlashCardViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val isDarkTheme = LocalFlashDarkTheme.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val filteredCards by viewModel.filteredCards.collectAsStateWithLifecycle()
     val allCards by viewModel.allCards.collectAsStateWithLifecycle()
@@ -86,9 +83,11 @@ fun MainAppScreen(
 
     var showUserSettingsDialog by remember { mutableStateOf(false) }
     var showMultiShareDialog by remember { mutableStateOf(false) }
+    var showThemeMenu by remember { mutableStateOf(false) }
     var exportCardsOverride by remember { mutableStateOf<List<FlashCard>?>(null) }
 
     val isLocked = !uiState.isVaultUnlocked && uiState.lockType != PreferenceManager.LOCK_NONE
+    val activeThemeMode = AppThemeMode.fromPref(uiState.themeMode)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Dynamic Background Layer
@@ -102,19 +101,25 @@ fun MainAppScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Atmospheric Dimming & Contrast Scrim
+        // Adaptive Atmospheric Scrim (tinted by the wallpaper-derived surface color)
+        val surfaceTone = MaterialTheme.colorScheme.surface
+        val scrimColors = if (isDarkTheme) {
+            listOf(
+                surfaceTone.copy(alpha = 0.68f),
+                surfaceTone.copy(alpha = uiState.backgroundDimLevel.coerceIn(0.25f, 0.85f)),
+                surfaceTone.copy(alpha = 0.86f)
+            )
+        } else {
+            listOf(
+                surfaceTone.copy(alpha = 0.78f),
+                surfaceTone.copy(alpha = (uiState.backgroundDimLevel + 0.18f).coerceIn(0.45f, 0.88f)),
+                surfaceTone.copy(alpha = 0.88f)
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xA616141A),
-                            Color.Black.copy(alpha = uiState.backgroundDimLevel),
-                            Color(0xD4121015)
-                        )
-                    )
-                )
+                .background(Brush.verticalGradient(colors = scrimColors))
         )
 
         // Main Scaffold (Blurred when vault lock is active)
@@ -128,10 +133,10 @@ fun MainAppScreen(
                         // Top-left Profile & Settings Pill
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                             border = BorderStroke(
                                 1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             ),
                             modifier = Modifier
                                 .padding(start = 12.dp)
@@ -165,8 +170,7 @@ fun MainAppScreen(
                         Text(
                             text = "Flash",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     },
@@ -176,13 +180,89 @@ fun MainAppScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = 10.dp)
                         ) {
+                            // Quick 3-Way Theme Mode Switcher (System / Light / Dark)
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { if (!isLocked) showThemeMenu = true },
+                                        modifier = Modifier.testTag("topbar_theme_mode_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = when (activeThemeMode) {
+                                                AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                                AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                                AppThemeMode.DARK -> Icons.Filled.DarkMode
+                                            },
+                                            contentDescription = "Theme Mode",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showThemeMenu,
+                                    onDismissRequest = { showThemeMenu = false }
+                                ) {
+                                    AppThemeMode.entries.forEach { mode ->
+                                        val isSelected = mode == activeThemeMode
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = mode.label,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = when (mode) {
+                                                        AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                                        AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                                        AppThemeMode.DARK -> Icons.Filled.DarkMode
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            },
+                                            trailingIcon = if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                viewModel.setThemeMode(mode.prefValue)
+                                                showThemeMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
                             // Top-right Share / Export Decks button
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                                 border = BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                 ),
                                 modifier = Modifier.size(36.dp)
                             ) {
@@ -208,10 +288,10 @@ fun MainAppScreen(
                             if (uiState.lockType != PreferenceManager.LOCK_NONE) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                                     border = BorderStroke(
                                         1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                     ),
                                     modifier = Modifier.size(36.dp)
                                 ) {
@@ -237,97 +317,38 @@ fun MainAppScreen(
                 )
             }
         ) { innerPadding ->
-            Column(
+            CardsTabScreen(
+                uiState = uiState,
+                allCards = allCards,
+                cards = filteredCards,
+                decksWithStats = decksWithStats,
+                allDecks = allDecks,
+                categories = categories,
+                onSearchChange = viewModel::setSearchQuery,
+                onCategorySelect = viewModel::selectCategory,
+                onSelectDeck = viewModel::selectDeck,
+                onSaveDeck = viewModel::saveDeck,
+                onDeleteDeck = viewModel::deleteDeck,
+                onExportDeck = { deckCards ->
+                    exportCardsOverride = deckCards
+                    showMultiShareDialog = true
+                },
+                onSaveCard = viewModel::saveCard,
+                onDeleteCard = viewModel::deleteCard,
+                onTogglePin = viewModel::togglePin,
+                onMarkReviewed = viewModel::markReviewed,
+                onOpenMultiShare = {
+                    exportCardsOverride = null
+                    showMultiShareDialog = true
+                },
+                onOpenProfileSettings = { showUserSettingsDialog = true },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-            ) {
-                // Compact Segmented Pill Switcher
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        SegmentedTabPill(
-                            label = "Decks & Cards",
-                            icon = if (uiState.currentTab == 0) Icons.Filled.Style else Icons.Outlined.Style,
-                            selected = uiState.currentTab == 0,
-                            onClick = { viewModel.setTab(0) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SegmentedTabPill(
-                            label = "Study & Themes",
-                            icon = if (uiState.currentTab == 1) Icons.Filled.School else Icons.Outlined.School,
-                            selected = uiState.currentTab == 1,
-                            onClick = { viewModel.setTab(1) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                AnimatedContent(
-                    targetState = uiState.currentTab,
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-                    label = "tab_transition",
-                    modifier = Modifier.weight(1f)
-                ) { tab ->
-                    when (tab) {
-                        0 -> CardsTabScreen(
-                            uiState = uiState,
-                            allCards = allCards,
-                            cards = filteredCards,
-                            decksWithStats = decksWithStats,
-                            allDecks = allDecks,
-                            categories = categories,
-                            onSearchChange = viewModel::setSearchQuery,
-                            onCategorySelect = viewModel::selectCategory,
-                            onSelectDeck = viewModel::selectDeck,
-                            onSaveDeck = viewModel::saveDeck,
-                            onDeleteDeck = viewModel::deleteDeck,
-                            onExportDeck = { deckCards ->
-                                exportCardsOverride = deckCards
-                                showMultiShareDialog = true
-                            },
-                            onSaveCard = viewModel::saveCard,
-                            onDeleteCard = viewModel::deleteCard,
-                            onTogglePin = viewModel::togglePin,
-                            onMarkReviewed = viewModel::markReviewed,
-                            onOpenMultiShare = {
-                                exportCardsOverride = null
-                                showMultiShareDialog = true
-                            },
-                            onOpenProfileSettings = { showUserSettingsDialog = true }
-                        )
-
-                        1 -> StudyAndBackgroundTabScreen(
-                            uiState = uiState,
-                            onNextCard = viewModel::nextStudyCard,
-                            onPrevCard = viewModel::prevStudyCard,
-                            onSelectCardIndex = viewModel::setStudyCardIndex,
-                            onReshuffle7Cards = viewModel::forceReshuffle7Cards,
-                            onMarkReviewed = viewModel::markReviewed,
-                            onSearchUnsplash = viewModel::searchUnsplashWallpapers,
-                            onSelectBackground = viewModel::setBackground,
-                            onDimLevelChange = viewModel::setBackgroundDim
-                        )
-                    }
-                }
-            }
+            )
         }
 
-        // User Settings Dialog (hidden if vault locks)
+        // User Settings Dialog (Appearance, Profile, Vault & Backup)
         if (showUserSettingsDialog && !isLocked) {
             UserSettingsDialog(
                 currentUserName = uiState.userName,
@@ -347,6 +368,20 @@ fun MainAppScreen(
                     exportCardsOverride = null
                     showMultiShareDialog = true
                 },
+                themeMode = uiState.themeMode,
+                backgroundImageUrl = uiState.backgroundImageUrl,
+                backgroundAuthor = uiState.backgroundAuthor,
+                backgroundDimLevel = uiState.backgroundDimLevel,
+                dockStyle = uiState.dockStyle,
+                dockTransparency = uiState.dockTransparency,
+                unsplashResults = uiState.unsplashSearchResults,
+                isSearchingUnsplash = uiState.isSearchingUnsplash,
+                onThemeModeChange = viewModel::setThemeMode,
+                onDimLevelChange = viewModel::setBackgroundDim,
+                onDockStyleChange = viewModel::setDockStyle,
+                onDockTransparencyChange = viewModel::setDockTransparency,
+                onSearchUnsplash = viewModel::searchUnsplashWallpapers,
+                onSelectBackground = viewModel::setBackground,
                 onDismiss = { showUserSettingsDialog = false }
             )
         }
@@ -381,61 +416,6 @@ fun MainAppScreen(
                 lockType = uiState.lockType,
                 expectedPin = uiState.securityPin,
                 onUnlocked = { viewModel.unlockVault() }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SegmentedTabPill(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = tween(180),
-        label = "tab_bg"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(180),
-        label = "tab_fg"
-    )
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
             )
         }
     }

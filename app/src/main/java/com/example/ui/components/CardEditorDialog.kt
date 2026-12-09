@@ -84,8 +84,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.data.model.Deck
 import com.example.data.model.FlashCard
 import com.example.util.CardMediaHelper
@@ -259,18 +260,19 @@ fun CardEditorDialog(
         standardCategories.filter { it.lowercase() !in existingDeckNamesLower }
     }
 
-    val activeAccentColor = remember(colorHex) {
+    val fallbackPrimary = MaterialTheme.colorScheme.primary
+    val activeAccentColor = remember(colorHex, fallbackPrimary) {
         try {
             Color(android.graphics.Color.parseColor(colorHex))
         } catch (_: Exception) {
-            Color(0xFF6366F1)
+            fallbackPrimary
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = null
     ) {
         Column(
@@ -316,7 +318,7 @@ fun CardEditorDialog(
                 // Quick Auto-Fill from YouTube / Web URL Strip
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
@@ -540,7 +542,7 @@ fun CardEditorDialog(
                         Card(
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1262,7 +1264,7 @@ private fun MarkdownToolButton(
 ) {
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
@@ -1286,7 +1288,7 @@ private fun MarkdownIconToolButton(
 ) {
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)

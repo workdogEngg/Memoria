@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -70,8 +72,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.FlashCard
+import com.example.data.network.UnsplashPhoto
 import com.example.data.preferences.PreferenceManager
 import com.example.util.BiometricAuthHelper
+import com.example.ui.theme.AppThemeMode
 import com.example.util.CardTransferManager
 import kotlinx.coroutines.launch
 
@@ -88,6 +92,20 @@ fun UserSettingsDialog(
     onSaveProfile: (userName: String, avatarEmoji: String, lockType: String, pin: String) -> Unit,
     onImportCards: (List<FlashCard>, senderName: String) -> Unit,
     onOpenMultiShare: () -> Unit,
+    themeMode: String = PreferenceManager.THEME_SYSTEM,
+    backgroundImageUrl: String = PreferenceManager.DEFAULT_BG_URL,
+    backgroundAuthor: String = "Benjamin Davies",
+    backgroundDimLevel: Float = 0.45f,
+    dockStyle: String = PreferenceManager.DOCK_STYLE_FROSTED,
+    dockTransparency: Float = 0.68f,
+    unsplashResults: List<UnsplashPhoto> = emptyList(),
+    isSearchingUnsplash: Boolean = false,
+    onThemeModeChange: (String) -> Unit = {},
+    onDimLevelChange: (Float) -> Unit = {},
+    onDockStyleChange: (String) -> Unit = {},
+    onDockTransparencyChange: (Float) -> Unit = {},
+    onSearchUnsplash: (String) -> Unit = {},
+    onSelectBackground: (UnsplashPhoto) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -101,6 +119,7 @@ fun UserSettingsDialog(
     var isProcessingFile by remember { mutableStateOf(false) }
 
     // Sub-dialog states
+    var showAppearanceEditor by remember { mutableStateOf(false) }
     var showProfileEditor by remember { mutableStateOf(false) }
     var showLockEditor by remember { mutableStateOf(false) }
 
@@ -144,7 +163,7 @@ fun UserSettingsDialog(
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -185,7 +204,7 @@ fun UserSettingsDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Profile, Vault Security & Backup",
+                                text = "Appearance, Profile, Vault & Backup",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -203,20 +222,35 @@ fun UserSettingsDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // 5-Row Hub Container
+                // 6-Row Hub Container
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(16.dp)
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            shape = MaterialTheme.shapes.medium
                         )
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // Row 1: Profile & Identity
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        // Row 1: Appearance & Wallpaper
+                        SettingsHubRow(
+                            title = "Appearance & Wallpaper",
+                            subtitle = "${AppThemeMode.fromPref(themeMode).label} • ${if (dockStyle == PreferenceManager.DOCK_STYLE_SOLID) "Solid dock" else "Frosted dock"}",
+                            leadingIcon = Icons.Filled.Wallpaper,
+                            modifier = Modifier.testTag("btn_open_appearance_settings"),
+                            onClick = { showAppearanceEditor = true }
+                        )
+
+                        HubDivider()
+
+                        // Row 2: Profile & Identity
                         SettingsHubRow(
                             title = "Profile & Avatar",
                             subtitle = userNameInput,
@@ -306,6 +340,27 @@ fun UserSettingsDialog(
                 }
             }
         }
+    }
+
+    // Sub-Dialog 0: Appearance & Wallpaper
+    if (showAppearanceEditor) {
+        AppearanceSettingsDialog(
+            currentThemeMode = themeMode,
+            backgroundImageUrl = backgroundImageUrl,
+            backgroundAuthor = backgroundAuthor,
+            backgroundDimLevel = backgroundDimLevel,
+            dockStyle = dockStyle,
+            dockTransparency = dockTransparency,
+            unsplashResults = unsplashResults,
+            isSearchingUnsplash = isSearchingUnsplash,
+            onThemeModeChange = onThemeModeChange,
+            onDimLevelChange = onDimLevelChange,
+            onDockStyleChange = onDockStyleChange,
+            onDockTransparencyChange = onDockTransparencyChange,
+            onSearchUnsplash = onSearchUnsplash,
+            onSelectBackground = onSelectBackground,
+            onDismiss = { showAppearanceEditor = false }
+        )
     }
 
     // Sub-Dialog 1: Profile & Avatar Editor
@@ -436,7 +491,7 @@ private fun ProfileEditorDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
@@ -473,7 +528,7 @@ private fun ProfileEditorDialog(
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                MaterialTheme.colorScheme.surfaceContainer
                             },
                             modifier = Modifier
                                 .size(40.dp)
@@ -506,7 +561,7 @@ private fun ProfileEditorDialog(
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -553,7 +608,7 @@ private fun VaultLockEditorDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
@@ -665,7 +720,7 @@ private fun LockOptionCard(
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            MaterialTheme.colorScheme.surfaceContainer
         },
         modifier = Modifier
             .fillMaxWidth()

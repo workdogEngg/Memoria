@@ -22,11 +22,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Temurin JDK 21
+      - name: Set up Temurin JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Set up Gradle & cache
         uses: gradle/actions/setup-gradle@v6
@@ -51,7 +51,7 @@ jobs:
           DEBUG_STORE_PASSWORD: android
           DEBUG_KEY_ALIAS: androiddebugkey
           DEBUG_KEY_PASSWORD: android
-        run: ./gradlew assembleDebug --no-daemon --console=plain
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --parallel --build-cache --console=plain
 
       - name: Stamp Debug APK filename
         run: |
@@ -65,3 +65,4 @@ jobs:
           path: dist/Flash-debug-b${{ github.run_number }}.apk
           if-no-files-found: error
           retention-days: 14
+          compression-level: 0

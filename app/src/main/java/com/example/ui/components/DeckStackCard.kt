@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderZip
@@ -25,10 +24,11 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,18 +39,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.data.model.DeckWithStats
 import com.example.util.CardMediaHelper
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeckStackCard(
     deckWithStats: DeckWithStats,
@@ -76,48 +76,48 @@ fun DeckStackCard(
     // Layered container creating a 3-card physical stack silhouette
     Box(
         modifier = modifier
-            .width(228.dp)
-            .height(194.dp)
+            .width(232.dp)
+            .height(202.dp)
     ) {
         // Back stack layer #2 (top-most peeking card)
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = accentColor.copy(alpha = 0.24f),
+            shape = MaterialTheme.shapes.medium,
+            color = accentColor.copy(alpha = 0.22f),
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(166.dp)
+                .height(172.dp)
                 .align(Alignment.TopCenter)
         ) {}
 
         // Middle stack layer #1
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
                 .padding(top = 6.dp)
-                .height(172.dp)
+                .height(178.dp)
                 .align(Alignment.TopCenter)
         ) {}
 
         // Front interactive Deck Card
         Card(
-            shape = RoundedCornerShape(20.dp),
+            shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.55f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
-                .height(182.dp)
+                .height(190.dp)
                 .align(Alignment.BottomCenter)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(MaterialTheme.shapes.large)
                 .clickable(onClick = onOpenDeck)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -170,8 +170,8 @@ fun DeckStackCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.42f)
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = Color.Black.copy(alpha = 0.46f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -186,9 +186,9 @@ fun DeckStackCard(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "${deckWithStats.cardCount} cards",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = Color.White,
                                     maxLines = 1
                                 )
                             }
@@ -198,7 +198,7 @@ fun DeckStackCard(
                             if (deck.isPinned) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.42f),
+                                    color = Color.Black.copy(alpha = 0.46f),
                                     modifier = Modifier.size(26.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -215,7 +215,7 @@ fun DeckStackCard(
 
                             Surface(
                                 shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.42f),
+                                color = Color.Black.copy(alpha = 0.46f),
                                 modifier = Modifier.size(26.dp)
                             ) {
                                 IconButton(
@@ -234,7 +234,7 @@ fun DeckStackCard(
                     }
                 }
 
-                // Body: Deck Title, Description, Mastery Bar & Quick Actions
+                // Body: Deck Title, Description, Wavy Mastery Bar & Quick Actions
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -258,7 +258,7 @@ fun DeckStackCard(
                                     "${deckWithStats.masteredCount}/${deckWithStats.cardCount} mastered"
                                 }
                             },
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -273,27 +273,24 @@ fun DeckStackCard(
                         ) {
                             Text(
                                 text = "Mastery",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = "$masteryPercent%",
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = accentColor
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
+                        Spacer(modifier = Modifier.height(3.dp))
+                        LinearWavyProgressIndicator(
                             progress = { deckWithStats.masteryProgress.coerceIn(0f, 1f) },
                             color = accentColor,
-                            trackColor = accentColor.copy(alpha = 0.16f),
-                            strokeCap = StrokeCap.Round,
+                            trackColor = accentColor.copy(alpha = 0.18f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .height(8.dp)
                         )
                     }
 
@@ -305,7 +302,7 @@ fun DeckStackCard(
                         FilledTonalButton(
                             onClick = onStudyDeck,
                             enabled = deckWithStats.cardCount > 0,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -318,8 +315,8 @@ fun DeckStackCard(
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "Study",
-                                fontSize = 11.sp,
+                                text = "Practice",
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
@@ -327,8 +324,8 @@ fun DeckStackCard(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.size(32.dp)
                         ) {
                             IconButton(

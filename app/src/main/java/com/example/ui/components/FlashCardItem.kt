@@ -1,7 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -57,10 +57,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.data.model.FlashCard
+import com.example.ui.theme.FlashSuccessDark
+import com.example.ui.theme.FlashSuccessLight
+import com.example.ui.theme.LocalFlashDarkTheme
 
 @Composable
 fun FlashCardItem(
@@ -73,13 +76,17 @@ fun FlashCardItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isDarkTheme = LocalFlashDarkTheme.current
     var isFlipped by remember(card.id) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val rotation by animateFloatAsState(
         targetValue = if (isFlipped) 180f else 0f,
-        animationSpec = tween(durationMillis = 380),
+        animationSpec = spring(
+            dampingRatio = 0.82f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "card_flip"
     )
 
@@ -92,12 +99,13 @@ fun FlashCardItem(
         }
     }
 
-    val masteredGreen = Color(0xFF10B981)
+    val successColor = if (isDarkTheme) FlashSuccessDark else FlashSuccessLight
+    val cardShape = MaterialTheme.shapes.large
 
     ElevatedCard(
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape,
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
         modifier = modifier
@@ -107,18 +115,17 @@ fun FlashCardItem(
                 rotationY = rotation
                 cameraDistance = 14f * density
             }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .border(
                 width = 1.dp,
-                color = cardAccentColor.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(20.dp)
+                color = cardAccentColor.copy(alpha = 0.38f),
+                shape = cardShape
             )
             .clickable { isFlipped = !isFlipped }
     ) {
         if (rotation <= 90f) {
             // FRONT SIDE
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Top Accent Strip
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -143,12 +150,12 @@ fun FlashCardItem(
                             modifier = Modifier.weight(1f)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = MaterialTheme.shapes.extraSmall,
                                 color = cardAccentColor.copy(alpha = 0.14f)
                             ) {
                                 Text(
                                     text = card.category.uppercase(),
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = cardAccentColor,
                                     maxLines = 1,
@@ -159,8 +166,8 @@ fun FlashCardItem(
 
                             if (card.isMastered) {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = masteredGreen.copy(alpha = 0.14f)
+                                    shape = MaterialTheme.shapes.extraSmall,
+                                    color = successColor.copy(alpha = 0.15f)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -169,15 +176,15 @@ fun FlashCardItem(
                                         Icon(
                                             imageVector = Icons.Filled.CheckCircle,
                                             contentDescription = "Mastered",
-                                            tint = masteredGreen,
+                                            tint = successColor,
                                             modifier = Modifier.size(12.dp)
                                         )
                                         Spacer(modifier = Modifier.width(3.dp))
                                         Text(
                                             text = "Mastered",
-                                            fontSize = 10.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = masteredGreen,
+                                            color = successColor,
                                             maxLines = 1
                                         )
                                     }
@@ -196,7 +203,7 @@ fun FlashCardItem(
                                     tint = if (card.isPinned) {
                                         cardAccentColor
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                     },
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -243,7 +250,7 @@ fun FlashCardItem(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(136.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.small)
                         ) {
                             AsyncImage(
                                 model = ImageRequest.Builder(context)
@@ -263,8 +270,7 @@ fun FlashCardItem(
                         text = card.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        lineHeight = 24.sp
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -285,8 +291,7 @@ fun FlashCardItem(
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = "Tap to flip",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = cardAccentColor,
                                 maxLines = 1
                             )
@@ -295,7 +300,7 @@ fun FlashCardItem(
                         if (card.reviewCount > 0) {
                             Text(
                                 text = "Reviewed ${card.reviewCount}×",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
@@ -304,7 +309,7 @@ fun FlashCardItem(
                 }
             }
         } else {
-            // BACK SIDE (Rotated 180° back so content is upright)
+            // BACK SIDE (Rotated 180 deg back so content is upright)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -337,7 +342,7 @@ fun FlashCardItem(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "ANSWER & NOTES",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = cardAccentColor
                             )
@@ -409,7 +414,7 @@ fun FlashCardItem(
                     Spacer(modifier = Modifier.height(14.dp))
                     HorizontalDivider(
                         thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -420,17 +425,17 @@ fun FlashCardItem(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .clickable { onMarkReviewed(false) }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -443,8 +448,7 @@ fun FlashCardItem(
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Review (${card.reviewCount})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
@@ -454,21 +458,21 @@ fun FlashCardItem(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = if (card.isMastered) {
-                                masteredGreen.copy(alpha = 0.16f)
+                                successColor.copy(alpha = 0.16f)
                             } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                MaterialTheme.colorScheme.primaryContainer
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .clickable { onMarkReviewed(true) }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -476,14 +480,22 @@ fun FlashCardItem(
                                     imageVector = Icons.Filled.CheckCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp),
-                                    tint = if (card.isMastered) masteredGreen else MaterialTheme.colorScheme.primary
+                                    tint = if (card.isMastered) {
+                                        successColor
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    }
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = if (card.isMastered) "Mastered" else "Got it!",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (card.isMastered) masteredGreen else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (card.isMastered) {
+                                        successColor
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -499,6 +511,7 @@ fun FlashCardItem(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            shape = MaterialTheme.shapes.large,
             title = {
                 Text(
                     text = "Delete Flashcard?",
