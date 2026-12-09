@@ -193,8 +193,6 @@ class FlashCardRepository(
         return@withContext savedIds.mapNotNull { idToCard[it] }
     }
 
-    fun getRemaining12hMillis(): Long = prefManager.getRemainingMillisToNextRotation()
-
     fun getPreferenceManager(): PreferenceManager = prefManager
 
     // Background selection
