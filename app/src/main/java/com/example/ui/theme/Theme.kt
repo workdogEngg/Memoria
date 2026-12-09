@@ -8,10 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.example.data.preferences.PreferenceManager
-import com.materialkolor.DynamicMaterialExpressiveTheme
-import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.rememberDynamicMaterialThemeState
+import com.materialkolor.material3.DynamicMaterialExpressiveTheme
 
 enum class AppThemeMode(val prefValue: String, val label: String) {
     SYSTEM(PreferenceManager.THEME_SYSTEM, "System"),
@@ -31,6 +28,7 @@ val LocalFlashDarkTheme = staticCompositionLocalOf { true }
 fun FlashTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     seedColor: Color = FlashDefaultSeedColor,
+    animate: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val useDarkTheme = when (themeMode) {
@@ -39,20 +37,14 @@ fun FlashTheme(
         AppThemeMode.DARK -> true
     }
 
-    val dynamicThemeState = rememberDynamicMaterialThemeState(
-        isDark = useDarkTheme,
-        style = PaletteStyle.Expressive,
-        specVersion = ColorSpec.SpecVersion.SPEC_2025,
-        seedColor = seedColor
-    )
-
     CompositionLocalProvider(LocalFlashDarkTheme provides useDarkTheme) {
         DynamicMaterialExpressiveTheme(
-            state = dynamicThemeState,
+            seedColor = seedColor,
             motionScheme = MotionScheme.expressive(),
+            isDark = useDarkTheme,
             shapes = FlashShapes,
             typography = FlashTypography,
-            animate = true,
+            animate = animate,
             content = content
         )
     }
@@ -60,13 +52,14 @@ fun FlashTheme(
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     FlashTheme(
         themeMode = if (darkTheme) AppThemeMode.DARK else AppThemeMode.LIGHT,
         seedColor = FlashDefaultSeedColor,
+        animate = false,
         content = content
     )
 }
