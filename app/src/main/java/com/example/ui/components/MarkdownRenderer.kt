@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.LocalFlashDarkTheme
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -721,6 +723,7 @@ private fun HeadingText(text: String, level: Int, textColor: Color, accentColor:
 
 @Composable
 private fun BlockQuoteView(text: String, accentColor: Color, textColor: Color) {
+    val isDark = LocalFlashDarkTheme.current
     val styled = remember(text, accentColor) { parseInlineMarkdown(text, accentColor) }
 
     Row(
@@ -728,21 +731,21 @@ private fun BlockQuoteView(text: String, accentColor: Color, textColor: Color) {
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
-            .background(accentColor.copy(alpha = 0.08f))
+            .clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp))
+            .background(accentColor.copy(alpha = if (isDark) 0.12f else 0.09f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .width(3.dp)
+                .width(3.5.dp)
                 .fillMaxHeight()
                 .background(accentColor, RoundedCornerShape(2.dp))
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = styled,
-            color = textColor.copy(alpha = 0.9f),
+            color = textColor.copy(alpha = 0.92f),
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontStyle = FontStyle.Italic,
                 lineHeight = 21.sp
@@ -853,26 +856,43 @@ private fun CheckboxItem(
 @Composable
 private fun CodeBlockView(code: String, language: String) {
     val context = LocalContext.current
+    val isDark = LocalFlashDarkTheme.current
+    val codeSurface = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val headerSurface = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val shape = MaterialTheme.shapes.small
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0xFF1E1E2E)
+            .padding(vertical = 6.dp)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                shape = shape
+            ),
+        shape = shape,
+        color = codeSurface
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF181825))
+                    .background(headerSurface)
                     .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = language.ifBlank { "CODE" }.uppercase(),
-                    color = Color(0xFF9399B2),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -889,7 +909,7 @@ private fun CodeBlockView(code: String, language: String) {
                     Icon(
                         imageVector = Icons.Filled.ContentCopy,
                         contentDescription = "Copy code",
-                        tint = Color(0xFF9399B2),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -903,7 +923,7 @@ private fun CodeBlockView(code: String, language: String) {
             ) {
                 Text(
                     text = code,
-                    color = Color(0xFFCDD6F4),
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 12.5.sp,
                     lineHeight = 18.sp,
                     fontFamily = FontFamily.Monospace,
@@ -921,13 +941,18 @@ private fun MarkdownTableView(
     textColor: Color,
     accentColor: Color
 ) {
+    val shape = MaterialTheme.shapes.small
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = textColor.copy(alpha = 0.04f),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .border(1.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape = shape
+            )
     ) {
         Box(
             modifier = Modifier
@@ -937,7 +962,7 @@ private fun MarkdownTableView(
             Column {
                 Row(
                     modifier = Modifier
-                        .background(accentColor.copy(alpha = 0.12f))
+                        .background(accentColor.copy(alpha = 0.14f))
                         .padding(vertical = 7.dp, horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -956,11 +981,18 @@ private fun MarkdownTableView(
                     if (rowIndex > 0 || headers.isNotEmpty()) {
                         HorizontalDivider(
                             thickness = 0.5.dp,
-                            color = textColor.copy(alpha = 0.12f)
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                         )
                     }
+                    val rowBg = if (rowIndex % 2 == 1) {
+                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
+                    } else {
+                        Color.Transparent
+                    }
                     Row(
-                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 8.dp),
+                        modifier = Modifier
+                            .background(rowBg)
+                            .padding(vertical = 6.dp, horizontal = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         row.forEach { cell ->
