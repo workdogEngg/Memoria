@@ -42,7 +42,9 @@ data class FlashCardUiState(
     val isPinEnabled: Boolean = false,
     val isBiometricEnabled: Boolean = false,
     val securityPin: String = "",
-    val isVaultUnlocked: Boolean = true
+    val isVaultUnlocked: Boolean = true,
+    val themeMode: String = PreferenceManager.THEME_SYSTEM,
+    val wallpaperSeedArgb: Int = 0
 )
 
 class FlashCardViewModel(application: Application) : AndroidViewModel(application) {
@@ -69,7 +71,9 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
             isBiometricEnabled = prefManager.lockType == PreferenceManager.LOCK_BIOMETRIC,
             securityPin = prefManager.securityPin,
             isVaultUnlocked = prefManager.lockType == PreferenceManager.LOCK_NONE ||
-                (prefManager.lockType == PreferenceManager.LOCK_PIN && prefManager.securityPin.isBlank())
+                (prefManager.lockType == PreferenceManager.LOCK_PIN && prefManager.securityPin.isBlank()),
+            themeMode = prefManager.themeMode,
+            wallpaperSeedArgb = prefManager.wallpaperSeedArgb
         )
     )
     val uiState: StateFlow<FlashCardUiState> = _uiState.asStateFlow()
@@ -378,5 +382,16 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(unsplashSearchResults = presets)
         }
+    }
+
+    fun setThemeMode(mode: String) {
+        prefManager.themeMode = mode
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun updateWallpaperSeedArgb(argb: Int) {
+        if (argb == 0 || argb == _uiState.value.wallpaperSeedArgb) return
+        prefManager.wallpaperSeedArgb = argb
+        _uiState.update { it.copy(wallpaperSeedArgb = argb) }
     }
 }

@@ -7,12 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.widget.RemoteViews
-import coil.ImageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.FlashCardDatabase
@@ -222,7 +223,7 @@ object FlashcardWidgetUpdater {
                 }
             }
             // Network image using Coil
-            val loader = ImageLoader(context)
+            val loader = SingletonImageLoader.get(context)
             val request = ImageRequest.Builder(context)
                 .data(urlOrPath)
                 .size(targetWidth, targetHeight)
@@ -230,7 +231,7 @@ object FlashcardWidgetUpdater {
                 .build()
             val result = loader.execute(request)
             if (result is SuccessResult) {
-                return@withContext (result.drawable as? BitmapDrawable)?.bitmap
+                return@withContext result.image.toBitmap()
             }
         } catch (e: Exception) {
             e.printStackTrace()

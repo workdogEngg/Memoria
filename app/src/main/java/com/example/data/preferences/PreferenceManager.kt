@@ -28,6 +28,12 @@ class PreferenceManager(context: Context) {
         private const val KEY_SECURITY_PIN = "security_pin"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
         private const val KEY_LAST_BACKUP_TIME = "last_backup_time"
+        private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_WALLPAPER_SEED_ARGB = "wallpaper_seed_argb"
+
+        const val THEME_SYSTEM = "SYSTEM"
+        const val THEME_LIGHT = "LIGHT"
+        const val THEME_DARK = "DARK"
 
         const val LOCK_NONE = "NONE"
         const val LOCK_PIN = "PIN"
@@ -126,6 +132,14 @@ class PreferenceManager(context: Context) {
     var lastBackupTimestamp: Long
         get() = prefs.getLong(KEY_LAST_BACKUP_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_BACKUP_TIME, value).apply()
+
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME_MODE, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
+    var wallpaperSeedArgb: Int
+        get() = prefs.getInt(KEY_WALLPAPER_SEED_ARGB, 0)
+        set(value) = prefs.edit().putInt(KEY_WALLPAPER_SEED_ARGB, value).apply()
 
     fun getWidgetCardIds(): List<Long> {
         val raw = prefs.getString(KEY_WIDGET_CARD_IDS, "") ?: ""

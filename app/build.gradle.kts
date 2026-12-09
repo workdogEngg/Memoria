@@ -18,7 +18,7 @@ android {
   defaultConfig {
     applicationId = "io.anusmarana.flash"
     minSdk = 24
-    targetSdk = 36
+    targetSdk = 37
     versionCode = appVersionCode
     versionName = appVersionName
 
@@ -96,6 +96,7 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  implementation(libs.coil.network.okhttp)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
