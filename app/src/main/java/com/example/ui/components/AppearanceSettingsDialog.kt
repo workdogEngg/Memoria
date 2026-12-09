@@ -19,16 +19,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
@@ -69,6 +75,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.data.network.UnsplashPhoto
+import com.example.data.preferences.PreferenceManager
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.LocalFlashDarkTheme
 
@@ -82,10 +89,14 @@ fun AppearanceSettingsDialog(
     backgroundImageUrl: String,
     backgroundAuthor: String,
     backgroundDimLevel: Float,
+    dockStyle: String,
+    dockTransparency: Float,
     unsplashResults: List<UnsplashPhoto>,
     isSearchingUnsplash: Boolean,
     onThemeModeChange: (String) -> Unit,
     onDimLevelChange: (Float) -> Unit,
+    onDockStyleChange: (String) -> Unit,
+    onDockTransparencyChange: (Float) -> Unit,
     onSearchUnsplash: (String) -> Unit,
     onSelectBackground: (UnsplashPhoto) -> Unit,
     onDismiss: () -> Unit
@@ -94,6 +105,7 @@ fun AppearanceSettingsDialog(
     val focusManager = LocalFocusManager.current
     val isDarkTheme = LocalFlashDarkTheme.current
     val activeThemeMode = AppThemeMode.fromPref(currentThemeMode)
+    val isFrostedDock = dockStyle != PreferenceManager.DOCK_STYLE_SOLID
     var searchQuery by remember { mutableStateOf("") }
 
     Dialog(
@@ -111,7 +123,7 @@ fun AppearanceSettingsDialog(
             ),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 680.dp)
+                .heightIn(max = 700.dp)
                 .testTag("appearance_settings_dialog")
         ) {
             Column(
@@ -242,7 +254,207 @@ fun AppearanceSettingsDialog(
                         }
                     }
 
-                    // 2. Live Wallpaper Preview & Dim Slider
+                    // 2. Floating Dock Style & Frosted Glass Transparency
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Floating Dock Surface",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DockStyleOptionCard(
+                                    title = "Frosted Glass",
+                                    subtitle = "Watch-glass dome",
+                                    icon = Icons.Filled.BlurOn,
+                                    selected = isFrostedDock,
+                                    onClick = { onDockStyleChange(PreferenceManager.DOCK_STYLE_FROSTED) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("dock_style_frosted")
+                                )
+                                DockStyleOptionCard(
+                                    title = "Solid Fill",
+                                    subtitle = "Opaque M3 surface",
+                                    icon = Icons.Filled.Layers,
+                                    selected = !isFrostedDock,
+                                    onClick = { onDockStyleChange(PreferenceManager.DOCK_STYLE_SOLID) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("dock_style_solid")
+                                )
+                            }
+
+                            // Live Mini Preview of the Floating Dock over the active wallpaper
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(78.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(backgroundImageUrl)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = "Dock preview background",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                val previewAlpha = if (isDarkTheme) {
+                                    backgroundDimLevel.coerceIn(0.25f, 0.85f)
+                                } else {
+                                    (backgroundDimLevel + 0.18f).coerceIn(0.45f, 0.88f)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            MaterialTheme.colorScheme.surface.copy(alpha = previewAlpha)
+                                        )
+                                )
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val pillContent: @Composable () -> Unit = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(
+                                                    alpha = if (isFrostedDock) 0.84f else 1f
+                                                )
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Add,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(3.dp))
+                                                    Text(
+                                                        text = "Flash",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Filled.LibraryAdd,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .padding(horizontal = 4.dp)
+                                                    .size(16.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (isFrostedDock) {
+                                        WatchGlassSurface(
+                                            shape = CircleShape,
+                                            transparency = dockTransparency
+                                        ) {
+                                            pillContent()
+                                        }
+                                        WatchGlassSurface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            transparency = dockTransparency,
+                                            accentTinted = true,
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PlayArrow,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            shadowElevation = 4.dp
+                                        ) {
+                                            pillContent()
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shadowElevation = 4.dp,
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isFrostedDock) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Glass Transparency",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${(dockTransparency * 100).toInt()}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
+                                    Slider(
+                                        value = dockTransparency,
+                                        onValueChange = onDockTransparencyChange,
+                                        valueRange = 0.15f..0.90f,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Live Wallpaper Preview & Dim Slider
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -256,7 +468,7 @@ fun AppearanceSettingsDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(110.dp)
+                                    .height(104.dp)
                                     .clip(MaterialTheme.shapes.small)
                             ) {
                                 AsyncImage(
@@ -331,7 +543,7 @@ fun AppearanceSettingsDialog(
                         }
                     }
 
-                    // 3. Wallpaper Search & Curated Grid
+                    // 4. Wallpaper Search & Curated Grid
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "Wallpapers",
@@ -462,6 +674,78 @@ fun AppearanceSettingsDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockStyleOptionCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            }
+        ),
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

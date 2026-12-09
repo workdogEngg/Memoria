@@ -17,10 +17,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +63,7 @@ import com.example.data.preferences.PreferenceManager
 import com.example.ui.components.AppVaultLockOverlay
 import com.example.ui.components.MultiCardShareDialog
 import com.example.ui.components.UserSettingsDialog
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.LocalFlashDarkTheme
 import com.example.ui.viewmodel.FlashCardViewModel
 
@@ -76,9 +83,11 @@ fun MainAppScreen(
 
     var showUserSettingsDialog by remember { mutableStateOf(false) }
     var showMultiShareDialog by remember { mutableStateOf(false) }
+    var showThemeMenu by remember { mutableStateOf(false) }
     var exportCardsOverride by remember { mutableStateOf<List<FlashCard>?>(null) }
 
     val isLocked = !uiState.isVaultUnlocked && uiState.lockType != PreferenceManager.LOCK_NONE
+    val activeThemeMode = AppThemeMode.fromPref(uiState.themeMode)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Dynamic Background Layer
@@ -131,7 +140,7 @@ fun MainAppScreen(
                             ),
                             modifier = Modifier
                                 .padding(start = 12.dp)
-                                .widthIn(max = 132.dp)
+                                .widthIn(max = 128.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     if (!isLocked) {
@@ -171,6 +180,82 @@ fun MainAppScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(end = 10.dp)
                         ) {
+                            // Quick 3-Way Theme Mode Switcher (System / Light / Dark)
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { if (!isLocked) showThemeMenu = true },
+                                        modifier = Modifier.testTag("topbar_theme_mode_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = when (activeThemeMode) {
+                                                AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                                AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                                AppThemeMode.DARK -> Icons.Filled.DarkMode
+                                            },
+                                            contentDescription = "Theme Mode",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showThemeMenu,
+                                    onDismissRequest = { showThemeMenu = false }
+                                ) {
+                                    AppThemeMode.entries.forEach { mode ->
+                                        val isSelected = mode == activeThemeMode
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = mode.label,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = when (mode) {
+                                                        AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                                        AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                                        AppThemeMode.DARK -> Icons.Filled.DarkMode
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            },
+                                            trailingIcon = if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                viewModel.setThemeMode(mode.prefValue)
+                                                showThemeMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
                             // Top-right Share / Export Decks button
                             Surface(
                                 shape = CircleShape,
@@ -287,10 +372,14 @@ fun MainAppScreen(
                 backgroundImageUrl = uiState.backgroundImageUrl,
                 backgroundAuthor = uiState.backgroundAuthor,
                 backgroundDimLevel = uiState.backgroundDimLevel,
+                dockStyle = uiState.dockStyle,
+                dockTransparency = uiState.dockTransparency,
                 unsplashResults = uiState.unsplashSearchResults,
                 isSearchingUnsplash = uiState.isSearchingUnsplash,
                 onThemeModeChange = viewModel::setThemeMode,
                 onDimLevelChange = viewModel::setBackgroundDim,
+                onDockStyleChange = viewModel::setDockStyle,
+                onDockTransparencyChange = viewModel::setDockTransparency,
                 onSearchUnsplash = viewModel::searchUnsplashWallpapers,
                 onSelectBackground = viewModel::setBackground,
                 onDismiss = { showUserSettingsDialog = false }

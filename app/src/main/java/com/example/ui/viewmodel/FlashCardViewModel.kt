@@ -44,7 +44,9 @@ data class FlashCardUiState(
     val securityPin: String = "",
     val isVaultUnlocked: Boolean = true,
     val themeMode: String = PreferenceManager.THEME_SYSTEM,
-    val wallpaperSeedArgb: Int = 0
+    val wallpaperSeedArgb: Int = 0,
+    val dockStyle: String = PreferenceManager.DOCK_STYLE_FROSTED,
+    val dockTransparency: Float = 0.68f
 )
 
 class FlashCardViewModel(application: Application) : AndroidViewModel(application) {
@@ -73,7 +75,9 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
             isVaultUnlocked = prefManager.lockType == PreferenceManager.LOCK_NONE ||
                 (prefManager.lockType == PreferenceManager.LOCK_PIN && prefManager.securityPin.isBlank()),
             themeMode = prefManager.themeMode,
-            wallpaperSeedArgb = prefManager.wallpaperSeedArgb
+            wallpaperSeedArgb = prefManager.wallpaperSeedArgb,
+            dockStyle = prefManager.dockStyle,
+            dockTransparency = prefManager.dockTransparency
         )
     )
     val uiState: StateFlow<FlashCardUiState> = _uiState.asStateFlow()
@@ -393,5 +397,16 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         if (argb == 0 || argb == _uiState.value.wallpaperSeedArgb) return
         prefManager.wallpaperSeedArgb = argb
         _uiState.update { it.copy(wallpaperSeedArgb = argb) }
+    }
+
+    fun setDockStyle(style: String) {
+        prefManager.dockStyle = style
+        _uiState.update { it.copy(dockStyle = style) }
+    }
+
+    fun setDockTransparency(transparency: Float) {
+        val clamped = transparency.coerceIn(0.15f, 0.90f)
+        prefManager.dockTransparency = clamped
+        _uiState.update { it.copy(dockTransparency = clamped) }
     }
 }

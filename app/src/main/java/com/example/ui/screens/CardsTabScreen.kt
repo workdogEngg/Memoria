@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -47,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -67,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +89,9 @@ import com.example.ui.components.DeckStackCard
 import com.example.ui.components.FlashCardItem
 import com.example.ui.components.FlashcardDeckViewerDialog
 import com.example.ui.components.PracticeSetupDialog
+import com.example.data.preferences.PreferenceManager
 import com.example.ui.components.SingleCardShareDialog
+import com.example.ui.components.WatchGlassSurface
 import com.example.ui.viewmodel.FlashCardUiState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -110,6 +117,7 @@ fun CardsTabScreen(
     @Suppress("UNUSED_PARAMETER") onOpenProfileSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
 
@@ -542,61 +550,134 @@ fun CardsTabScreen(
             }
         }
 
-        // M3 Expressive Floating Bottom Dock (Practice + New Stack + Create Card FAB)
-        HorizontalFloatingToolbar(
-            expanded = true,
-            floatingActionButton = {
-                FloatingToolbarDefaults.StandardFloatingActionButton(
-                    onClick = { showCreateCardDialog = true },
-                    modifier = Modifier.testTag("fab_create_card")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = if (activeDeckWithStats != null) "Add to Stack" else "New Card"
-                    )
-                }
-            },
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        // M3 Expressive Floating Bottom Dock (+ Flash | Stacked Cards+ | Separate Play Button)
+        val isFrostedDock = uiState.dockStyle != PreferenceManager.DOCK_STYLE_SOLID
+        val onPlayClick = {
+            if (allCards.isNotEmpty()) {
+                showPracticeSetupDialog = true
+            } else {
+                Toast.makeText(
+                    context,
+                    "Create a Flash card first to practice",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 14.dp)
         ) {
-            FilledTonalButton(
-                onClick = { showPracticeSetupDialog = true },
-                enabled = allCards.isNotEmpty(),
-                shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("toolbar_practice_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Practice",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
+            val toolbarPill: @Composable () -> Unit = {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    shape = CircleShape,
+                    colors = if (isFrostedDock) {
+                        FloatingToolbarDefaults.standardFloatingToolbarColors(
+                            toolbarContainerColor = Color.Transparent,
+                            toolbarContentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    } else {
+                        FloatingToolbarDefaults.standardFloatingToolbarColors()
+                    },
+                    expandedShadowElevation = if (isFrostedDock) 0.dp else FloatingToolbarDefaults.ContainerExpandedElevation,
+                    collapsedShadowElevation = if (isFrostedDock) 0.dp else FloatingToolbarDefaults.ContainerCollapsedElevation
+                ) {
+                    FilledTonalButton(
+                        onClick = { showCreateCardDialog = true },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (isFrostedDock) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.84f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("fab_create_card")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Flash",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = { showCreateDeckDialog = true },
+                        modifier = Modifier.testTag("toolbar_new_stack_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LibraryAdd,
+                            contentDescription = "New Stack",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            if (isFrostedDock) {
+                WatchGlassSurface(
+                    shape = CircleShape,
+                    transparency = uiState.dockTransparency
+                ) {
+                    toolbarPill()
+                }
 
-            IconButton(
-                onClick = { showCreateDeckDialog = true },
-                modifier = Modifier.testTag("toolbar_new_stack_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CreateNewFolder,
-                    contentDescription = "New Stack"
-                )
+                WatchGlassSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    transparency = uiState.dockTransparency,
+                    accentTinted = true,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onPlayClick)
+                        .testTag("toolbar_practice_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Practice",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                            alpha = if (allCards.isNotEmpty()) 1f else 0.45f
+                        ),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            } else {
+                toolbarPill()
+
+                FloatingActionButton(
+                    onClick = onPlayClick,
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .testTag("toolbar_practice_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Practice",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                            alpha = if (allCards.isNotEmpty()) 1f else 0.45f
+                        ),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
         }
     }

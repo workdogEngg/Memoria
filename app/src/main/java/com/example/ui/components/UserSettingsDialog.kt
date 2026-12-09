@@ -96,10 +96,14 @@ fun UserSettingsDialog(
     backgroundImageUrl: String = PreferenceManager.DEFAULT_BG_URL,
     backgroundAuthor: String = "Benjamin Davies",
     backgroundDimLevel: Float = 0.45f,
+    dockStyle: String = PreferenceManager.DOCK_STYLE_FROSTED,
+    dockTransparency: Float = 0.68f,
     unsplashResults: List<UnsplashPhoto> = emptyList(),
     isSearchingUnsplash: Boolean = false,
     onThemeModeChange: (String) -> Unit = {},
     onDimLevelChange: (Float) -> Unit = {},
+    onDockStyleChange: (String) -> Unit = {},
+    onDockTransparencyChange: (Float) -> Unit = {},
     onSearchUnsplash: (String) -> Unit = {},
     onSelectBackground: (UnsplashPhoto) -> Unit = {},
     onDismiss: () -> Unit
@@ -238,7 +242,7 @@ fun UserSettingsDialog(
                         // Row 1: Appearance & Wallpaper
                         SettingsHubRow(
                             title = "Appearance & Wallpaper",
-                            subtitle = "${AppThemeMode.fromPref(themeMode).label} mode • $backgroundAuthor",
+                            subtitle = "${AppThemeMode.fromPref(themeMode).label} • ${if (dockStyle == PreferenceManager.DOCK_STYLE_SOLID) "Solid dock" else "Frosted dock"}",
                             leadingIcon = Icons.Filled.Wallpaper,
                             modifier = Modifier.testTag("btn_open_appearance_settings"),
                             onClick = { showAppearanceEditor = true }
@@ -345,10 +349,14 @@ fun UserSettingsDialog(
             backgroundImageUrl = backgroundImageUrl,
             backgroundAuthor = backgroundAuthor,
             backgroundDimLevel = backgroundDimLevel,
+            dockStyle = dockStyle,
+            dockTransparency = dockTransparency,
             unsplashResults = unsplashResults,
             isSearchingUnsplash = isSearchingUnsplash,
             onThemeModeChange = onThemeModeChange,
             onDimLevelChange = onDimLevelChange,
+            onDockStyleChange = onDockStyleChange,
+            onDockTransparencyChange = onDockTransparencyChange,
             onSearchUnsplash = onSearchUnsplash,
             onSelectBackground = onSelectBackground,
             onDismiss = { showAppearanceEditor = false }
