@@ -28,7 +28,6 @@ data class FlashCardUiState(
     val selectedDeckId: Long? = null,
     val active7Cards: List<FlashCard> = emptyList(),
     val currentActiveCardIndex: Int = 0,
-    val remaining12hMillis: Long = 0L,
     val backgroundImageUrl: String = PreferenceManager.DEFAULT_BG_URL,
     val backgroundAuthor: String = "Benjamin Davies",
     val backgroundDimLevel: Float = 0.45f,
@@ -150,7 +149,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         }
         load7ActiveCards()
         loadCuratedUnsplashPhotos()
-        start12hCountdownTicker()
     }
 
     private fun load7ActiveCards(forceReshuffle: Boolean = false) {
@@ -159,25 +157,10 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     active7Cards = cards,
-                    currentActiveCardIndex = prefManager.widgetCurrentIndex.coerceIn(0, (cards.size - 1).coerceAtLeast(0)),
-                    remaining12hMillis = repository.getRemaining12hMillis()
+                    currentActiveCardIndex = prefManager.widgetCurrentIndex.coerceIn(0, (cards.size - 1).coerceAtLeast(0))
                 )
             }
             FlashcardWidgetUpdater.updateAllWidgets(context)
-        }
-    }
-
-    private fun start12hCountdownTicker() {
-        viewModelScope.launch {
-            while (true) {
-                delay(1000)
-                val remaining = repository.getRemaining12hMillis()
-                if (remaining <= 0L && prefManager.isRotationNeeded()) {
-                    load7ActiveCards(forceReshuffle = true)
-                } else {
-                    _uiState.update { it.copy(remaining12hMillis = remaining) }
-                }
-            }
         }
     }
 

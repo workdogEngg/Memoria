@@ -144,7 +144,7 @@ fun AppVaultLockOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -156,9 +156,9 @@ fun AppVaultLockOverlay(
         contentAlignment = Alignment.Center
     ) {
         Card(
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
             modifier = Modifier
@@ -171,7 +171,7 @@ fun AppVaultLockOverlay(
                     } else {
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                     },
-                    shape = RoundedCornerShape(24.dp)
+                    shape = MaterialTheme.shapes.large
                 )
         ) {
             Column(
@@ -333,8 +333,8 @@ fun AppVaultLockOverlay(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

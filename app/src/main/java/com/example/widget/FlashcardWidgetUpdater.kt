@@ -50,7 +50,7 @@ object FlashcardWidgetUpdater {
         val prefManager = PreferenceManager(context)
         val repository = FlashCardRepository(database.flashCardDao(), prefManager)
 
-        // Get 7 active cards (will rotate if 12h passed)
+        // Get active widget cards
         val activeCards = repository.get7ActiveCards()
         val bgUrl = prefManager.backgroundImageUrl
 
@@ -69,7 +69,7 @@ object FlashcardWidgetUpdater {
 
             if (activeCards.isEmpty()) {
                 // Empty state
-                views.setTextViewText(R.id.widget_batch_badge, "12H DECK • NO CARDS")
+                views.setTextViewText(R.id.widget_batch_badge, "FLASH • NO CARDS")
                 views.setTextViewText(R.id.widget_card_side_badge, "EMPTY DECK")
                 views.setTextViewText(R.id.widget_card_title, "No Flashcards Found")
                 views.setTextViewText(
@@ -87,7 +87,7 @@ object FlashcardWidgetUpdater {
                 // Batch Badge
                 views.setTextViewText(
                     R.id.widget_batch_badge,
-                    "12H DECK • CARD ${currentIndex + 1} OF $totalCards • ${currentCard.category.uppercase()}"
+                    "FLASH • CARD ${currentIndex + 1} OF $totalCards • ${currentCard.category.uppercase()}"
                 )
 
                 // Indicator
@@ -182,7 +182,7 @@ object FlashcardWidgetUpdater {
         views.setOnClickPendingIntent(R.id.widget_btn_flip, flipPending)
         views.setOnClickPendingIntent(R.id.widget_card_click_area, flipPending)
 
-        // Refresh 12H Deck Intent
+        // Refresh Deck Intent
         val refreshIntent = Intent(context, FlashcardAppWidgetProvider::class.java).apply {
             action = FlashcardAppWidgetProvider.ACTION_REFRESH_DECK
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
