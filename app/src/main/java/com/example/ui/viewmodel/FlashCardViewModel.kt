@@ -11,7 +11,6 @@ import com.example.data.network.UnsplashPhoto
 import com.example.data.preferences.PreferenceManager
 import com.example.data.repository.FlashCardRepository
 import com.example.widget.FlashcardWidgetUpdater
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,12 +21,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class FlashCardUiState(
-    val currentTab: Int = 0, // 0: Cards & Decks, 1: Study & Backgrounds
     val searchQuery: String = "",
     val selectedCategory: String? = null,
     val selectedDeckId: Long? = null,
-    val active7Cards: List<FlashCard> = emptyList(),
-    val currentActiveCardIndex: Int = 0,
     val backgroundImageUrl: String = PreferenceManager.DEFAULT_BG_URL,
     val backgroundAuthor: String = "Benjamin Davies",
     val backgroundDimLevel: Float = 0.45f,
@@ -147,25 +143,7 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             repository.syncUnassignedCardsToDecks()
         }
-        load7ActiveCards()
         loadCuratedUnsplashPhotos()
-    }
-
-    private fun load7ActiveCards(forceReshuffle: Boolean = false) {
-        viewModelScope.launch {
-            val cards = repository.get7ActiveCards(forceReshuffle)
-            _uiState.update {
-                it.copy(
-                    active7Cards = cards,
-                    currentActiveCardIndex = prefManager.widgetCurrentIndex.coerceIn(0, (cards.size - 1).coerceAtLeast(0))
-                )
-            }
-            FlashcardWidgetUpdater.updateAllWidgets(context)
-        }
-    }
-
-    fun setTab(tabIndex: Int) {
-        _uiState.update { it.copy(currentTab = tabIndex) }
     }
 
     fun setSearchQuery(query: String) {
@@ -190,7 +168,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     fun saveDeck(deck: Deck) {
         viewModelScope.launch {
             repository.saveDeck(deck)
-            load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }
@@ -207,7 +184,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { state ->
                 if (state.selectedDeckId == deck.id) state.copy(selectedDeckId = null) else state
             }
-            load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }
@@ -215,7 +191,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     fun moveCardToDeck(card: FlashCard, targetDeck: Deck) {
         viewModelScope.launch {
             repository.moveCardToDeck(card, targetDeck)
-            load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }
@@ -223,7 +198,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     fun saveCard(card: FlashCard) {
         viewModelScope.launch {
             repository.saveCardWithDeckSync(card)
-            load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }
@@ -231,7 +205,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     fun deleteCard(card: FlashCard) {
         viewModelScope.launch {
             repository.deleteCard(card)
-            load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }
@@ -246,40 +219,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             repository.markReviewed(card, isMastered)
         }
-    }
-
-    fun nextStudyCard() {
-        _uiState.update {
-            val total = it.active7Cards.size
-            if (total > 0) {
-                val nextIdx = (it.currentActiveCardIndex + 1).coerceAtMost(total - 1)
-                prefManager.widgetCurrentIndex = nextIdx
-                FlashcardWidgetUpdater.updateAllWidgets(context)
-                it.copy(currentActiveCardIndex = nextIdx)
-            } else it
-        }
-    }
-
-    fun prevStudyCard() {
-        _uiState.update {
-            val prevIdx = (it.currentActiveCardIndex - 1).coerceAtLeast(0)
-            prefManager.widgetCurrentIndex = prevIdx
-            FlashcardWidgetUpdater.updateAllWidgets(context)
-            it.copy(currentActiveCardIndex = prevIdx)
-        }
-    }
-
-    fun setStudyCardIndex(index: Int) {
-        _uiState.update {
-            val clamped = index.coerceIn(0, (it.active7Cards.size - 1).coerceAtLeast(0))
-            prefManager.widgetCurrentIndex = clamped
-            FlashcardWidgetUpdater.updateAllWidgets(context)
-            it.copy(currentActiveCardIndex = clamped)
-        }
-    }
-
-    fun forceReshuffle7Cards() {
-        load7ActiveCards(forceReshuffle = true)
     }
 
     fun setBackground(photo: UnsplashPhoto) {
@@ -359,7 +298,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 )
             }
-            load7ActiveCards()
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }
