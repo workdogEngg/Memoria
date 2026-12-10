@@ -106,7 +106,7 @@ fun DeckEditorDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = null
     ) {
         Column(
@@ -122,7 +122,7 @@ fun DeckEditorDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (initialDeck == null) "Create Card Stack" else "Edit Card Stack",
+                    text = if (initialDeck == null) "Create Deck" else "Edit Deck",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -146,7 +146,7 @@ fun DeckEditorDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Deck / Stack Name *") },
+                label = { Text("Deck Name *") },
                 placeholder = { Text("e.g., Digital Electronics, GATE Signals") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -159,7 +159,7 @@ fun DeckEditorDialog(
                 value = description,
                 onValueChange = { description = it },
                 label = { Text("Description (Optional)") },
-                placeholder = { Text("Key topics, chapters, or exam notes in this stack") },
+                placeholder = { Text("Key topics, chapters, or exam notes in this deck") },
                 minLines = 2,
                 maxLines = 3,
                 shape = RoundedCornerShape(12.dp),

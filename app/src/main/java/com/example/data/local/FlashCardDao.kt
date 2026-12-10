@@ -63,6 +63,9 @@ interface FlashCardDao {
     @Query("UPDATE flashcards SET deckId = :targetDeckId, category = :targetCategory WHERE deckId = :sourceDeckId")
     suspend fun moveCardsToDeck(sourceDeckId: Long, targetDeckId: Long?, targetCategory: String)
 
+    @Query("UPDATE flashcards SET deckId = NULL WHERE deckId = :sourceDeckId")
+    suspend fun detachCardsFromDeck(sourceDeckId: Long)
+
     @Query("DELETE FROM flashcards WHERE deckId = :deckId")
     suspend fun deleteCardsByDeckId(deckId: Long)
 

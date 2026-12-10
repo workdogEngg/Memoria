@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -30,11 +29,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -52,16 +54,18 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,16 +87,43 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Deck
 import com.example.data.model.DeckWithStats
 import com.example.data.model.FlashCard
+import com.example.data.preferences.PreferenceManager
 import com.example.ui.components.CardEditorDialog
 import com.example.ui.components.DeckEditorDialog
 import com.example.ui.components.DeckStackCard
 import com.example.ui.components.FlashCardItem
 import com.example.ui.components.FlashcardDeckViewerDialog
 import com.example.ui.components.PracticeSetupDialog
-import com.example.data.preferences.PreferenceManager
 import com.example.ui.components.SingleCardShareDialog
 import com.example.ui.components.WatchGlassSurface
 import com.example.ui.viewmodel.FlashCardUiState
+
+private enum class FeedSortOrder(val label: String) {
+    NEWEST("Newest"),
+    OLDEST("Oldest"),
+    ALPHABETICAL("A–Z")
+}
+
+private sealed class UnifiedFeedItem {
+    abstract val stableKey: String
+    abstract val isPinned: Boolean
+    abstract val createdAt: Long
+    abstract val sortTitle: String
+
+    data class DeckEntry(val deckWithStats: DeckWithStats) : UnifiedFeedItem() {
+        override val stableKey: String = "deck_${deckWithStats.deck.id}"
+        override val isPinned: Boolean = deckWithStats.deck.isPinned
+        override val createdAt: Long = deckWithStats.deck.createdAt
+        override val sortTitle: String = deckWithStats.deck.name
+    }
+
+    data class CardEntry(val card: FlashCard) : UnifiedFeedItem() {
+        override val stableKey: String = "card_${card.id}"
+        override val isPinned: Boolean = card.isPinned
+        override val createdAt: Long = card.createdAt
+        override val sortTitle: String = card.title
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -114,6 +145,10 @@ fun CardsTabScreen(
     onTogglePin: (FlashCard) -> Unit,
     onMarkReviewed: (FlashCard, Boolean) -> Unit,
     onOpenMultiShare: () -> Unit,
+    onAddCardToDeck: (FlashCard, Deck) -> Unit = { _, _ -> },
+    onRemoveCardFromDeck: (FlashCard) -> Unit = {},
+    onCreateDeckAndAddCard: (String, FlashCard) -> Unit = { _, _ -> },
+    onUpdateCardImage: (FlashCard, String?) -> Unit = { _, _ -> },
     @Suppress("UNUSED_PARAMETER") onOpenProfileSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -123,6 +158,7 @@ fun CardsTabScreen(
 
     var editingCard by remember { mutableStateOf<FlashCard?>(null) }
     var sharingCard by remember { mutableStateOf<FlashCard?>(null) }
+    var cardForDeckPicker by remember { mutableStateOf<FlashCard?>(null) }
     var showCreateCardDialog by remember { mutableStateOf(false) }
 
     var showCreateDeckDialog by remember { mutableStateOf(false) }
@@ -130,18 +166,77 @@ fun CardsTabScreen(
     var showPracticeSetupDialog by remember { mutableStateOf(false) }
     var studyingDeckCards by remember { mutableStateOf<List<FlashCard>?>(null) }
 
+    var sortOrder by remember { mutableStateOf(FeedSortOrder.NEWEST) }
+    var showSortMenu by remember { mutableStateOf(false) }
+
     val activeDeckWithStats = remember(decksWithStats, uiState.selectedDeckId) {
         uiState.selectedDeckId?.let { id -> decksWithStats.firstOrNull { it.deck.id == id } }
     }
 
-    // Hardware Back returns from inside a Deck to All Decks
+    // Hardware Back returns from inside a Deck to the unified feed
     BackHandler(enabled = activeDeckWithStats != null) {
         onSelectDeck(null)
     }
 
-    val pinnedCount = cards.count { it.isPinned }
-    val masteredCount = cards.count { it.isMastered }
     val hasActiveFilter = uiState.searchQuery.isNotBlank() || uiState.selectedCategory != null
+
+    val feedComparator = remember(sortOrder) {
+        when (sortOrder) {
+            FeedSortOrder.NEWEST -> compareByDescending<UnifiedFeedItem> { it.isPinned }
+                .thenByDescending { it.createdAt }
+            FeedSortOrder.OLDEST -> compareByDescending<UnifiedFeedItem> { it.isPinned }
+                .thenBy { it.createdAt }
+            FeedSortOrder.ALPHABETICAL -> compareByDescending<UnifiedFeedItem> { it.isPinned }
+                .thenBy { it.sortTitle.lowercase() }
+        }
+    }
+
+    // Unified YouTube-style feed: Decks and Cards share the same vertical list & card form factor
+    val unifiedItems = remember(
+        activeDeckWithStats,
+        decksWithStats,
+        cards,
+        uiState.searchQuery,
+        uiState.selectedCategory,
+        feedComparator
+    ) {
+        val list = mutableListOf<UnifiedFeedItem>()
+        if (activeDeckWithStats != null) {
+            cards.forEach { list.add(UnifiedFeedItem.CardEntry(it)) }
+        } else {
+            val query = uiState.searchQuery.trim()
+            val selectedCat = uiState.selectedCategory
+
+            val matchingDecks = decksWithStats.filter { dws ->
+                val matchesSearch = query.isBlank() ||
+                    dws.deck.name.contains(query, ignoreCase = true) ||
+                    dws.deck.description.contains(query, ignoreCase = true) ||
+                    dws.previewCards.any { it.title.contains(query, ignoreCase = true) }
+                val matchesCat = selectedCat == null ||
+                    dws.previewCards.any { it.category.equals(selectedCat, ignoreCase = true) } ||
+                    dws.deck.name.equals(selectedCat, ignoreCase = true)
+                matchesSearch && matchesCat
+            }
+            matchingDecks.forEach { list.add(UnifiedFeedItem.DeckEntry(it)) }
+
+            val visibleCards = if (hasActiveFilter) {
+                cards
+            } else {
+                cards.filter { it.deckId == null }
+            }
+            visibleCards.forEach { list.add(UnifiedFeedItem.CardEntry(it)) }
+        }
+        list.sortedWith(feedComparator)
+    }
+
+    val solidChipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        labelColor = MaterialTheme.colorScheme.onSurface,
+        iconColor = MaterialTheme.colorScheme.primary,
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -152,7 +247,6 @@ fun CardsTabScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Active Deck Detail Header OR Stacks Carousel Overview
             if (activeDeckWithStats != null) {
                 item(key = "active_deck_header") {
                     ActiveDeckHeaderCard(
@@ -173,126 +267,10 @@ fun CardsTabScreen(
                         onEditDeck = { editingDeckWithStats = activeDeckWithStats }
                     )
                 }
-            } else {
-                item(key = "decks_carousel_section") {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Filled.Style,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Card Stacks (${decksWithStats.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-
-                            FilledTonalButton(
-                                onClick = { showCreateDeckDialog = true },
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CreateNewFolder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "New Stack",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        if (decksWithStats.isEmpty()) {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Group notes into Card Stacks",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Create decks by subject to track mastery and study one stack at a time.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Button(
-                                        onClick = { showCreateDeckDialog = true },
-                                        shape = MaterialTheme.shapes.small,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                                    ) {
-                                        Text("Create", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        } else {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(end = 4.dp)
-                            ) {
-                                items(decksWithStats, key = { it.deck.id }) { item ->
-                                    DeckStackCard(
-                                        deckWithStats = item,
-                                        onOpenDeck = { onSelectDeck(item.deck.id) },
-                                        onStudyDeck = {
-                                            val deckCards = allCards.filter { it.deckId == item.deck.id }
-                                            if (deckCards.isNotEmpty()) {
-                                                studyingDeckCards = deckCards
-                                            }
-                                        },
-                                        onEditDeck = { editingDeckWithStats = item },
-                                        onExportDeck = {
-                                            val deckCards = allCards.filter { it.deckId == item.deck.id }
-                                            if (deckCards.isNotEmpty()) {
-                                                onExportDeck(deckCards)
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
-            // Search Bar, Optional Category Strip & Stats
-            item(key = "search_and_stats") {
+            // Search, Solid Sort + Category Chips, and Merged Decks & Cards Bar
+            item(key = "search_and_controls") {
                 Column {
                     OutlinedTextField(
                         value = uiState.searchQuery,
@@ -302,7 +280,7 @@ fun CardsTabScreen(
                                 text = if (activeDeckWithStats != null) {
                                     "Search in ${activeDeckWithStats.deck.name}..."
                                 } else {
-                                    "Search title, markdown notes, stacks..."
+                                    "Search decks, cards, markdown notes..."
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -332,46 +310,108 @@ fun CardsTabScreen(
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = MaterialTheme.shapes.medium,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("cards_search_input")
                     )
 
-                    if (activeDeckWithStats == null && categories.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    // Solid Sort & Category Filter Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box {
                             FilterChip(
-                                selected = uiState.selectedCategory == null,
-                                onClick = { onCategorySelect(null) },
+                                selected = true,
+                                onClick = { showSortMenu = true },
                                 label = {
                                     Text(
-                                        text = if (uiState.selectedCategory == null) "All (${cards.size})" else "All",
+                                        text = sortOrder.label,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Filled.FilterList,
-                                        contentDescription = null,
+                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        contentDescription = "Sort",
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
                                 shape = MaterialTheme.shapes.small,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = true,
+                                    selectedBorderColor = MaterialTheme.colorScheme.secondary
+                                )
+                            )
+
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false }
+                            ) {
+                                FeedSortOrder.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = option.label,
+                                                fontWeight = if (option == sortOrder) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        trailingIcon = if (option == sortOrder) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            sortOrder = option
+                                            showSortMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (activeDeckWithStats == null) {
+                            FilterChip(
+                                selected = uiState.selectedCategory == null,
+                                onClick = { onCategorySelect(null) },
+                                label = {
+                                    Text(
+                                        text = "All",
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                colors = solidChipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = uiState.selectedCategory == null,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    selectedBorderColor = MaterialTheme.colorScheme.primary
                                 )
                             )
 
@@ -382,11 +422,20 @@ fun CardsTabScreen(
                                     onClick = {
                                         if (isSelected) onCategorySelect(null) else onCategorySelect(category)
                                     },
-                                    label = { Text(category, maxLines = 1) },
+                                    label = {
+                                        Text(
+                                            text = category,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    },
                                     shape = MaterialTheme.shapes.small,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    colors = solidChipColors,
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = isSelected,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                        selectedBorderColor = MaterialTheme.colorScheme.primary
                                     )
                                 )
                             }
@@ -395,15 +444,15 @@ fun CardsTabScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Stats Bar with Quick Share/Export Action
+                    // Merged Decks & Cards Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .border(
                                 width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                                 shape = MaterialTheme.shapes.small
                             )
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -422,63 +471,76 @@ fun CardsTabScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "${cards.size} Cards",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = if (activeDeckWithStats != null) {
+                                    "${cards.size} Cards in Deck"
+                                } else {
+                                    "${decksWithStats.size} Decks • ${allCards.size} Cards"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-
-                            if (pinnedCount > 0) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "• $pinnedCount Pinned",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    maxLines = 1
-                                )
-                            }
-
-                            if (masteredCount > 0) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "• $masteredCount Mastered",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
 
-                        if (cards.isNotEmpty()) {
-                            IconButton(
-                                onClick = {
-                                    if (activeDeckWithStats != null) {
-                                        onExportDeck(cards)
-                                    } else {
-                                        onOpenMultiShare()
-                                    }
-                                },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Share,
-                                    contentDescription = "Share or export deck",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (activeDeckWithStats == null) {
+                                FilledTonalButton(
+                                    onClick = { showCreateDeckDialog = true },
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CreateNewFolder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "New Deck",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            if (allCards.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        if (activeDeckWithStats != null) {
+                                            onExportDeck(cards)
+                                        } else {
+                                            onOpenMultiShare()
+                                        }
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Share,
+                                        contentDescription = "Share or export",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (cards.isEmpty()) {
-                item {
+            if (unifiedItems.isEmpty()) {
+                item(key = "empty_feed_state") {
                     ElevatedCard(
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -500,9 +562,9 @@ fun CardsTabScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = when {
-                                    hasActiveFilter -> "No matching flashcards"
+                                    hasActiveFilter -> "No matching decks or cards"
                                     activeDeckWithStats != null -> "No cards in ${activeDeckWithStats.deck.name} yet"
-                                    else -> "No flashcards yet"
+                                    else -> "No decks or flashcards yet"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
@@ -513,8 +575,8 @@ fun CardsTabScreen(
                             Text(
                                 text = when {
                                     hasActiveFilter -> "Try a different keyword or clear your active filters."
-                                    activeDeckWithStats != null -> "Tap '+' below to add the first card to this stack."
-                                    else -> "Tap '+' below to create your first markdown flashcard."
+                                    activeDeckWithStats != null -> "Tap '+ Flash' below to add a card to this deck."
+                                    else -> "Tap '+ Flash' below to create your first card or deck."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -537,20 +599,51 @@ fun CardsTabScreen(
                     }
                 }
             } else {
-                items(cards, key = { it.id }) { card ->
-                    FlashCardItem(
-                        card = card,
-                        onEdit = { editingCard = card },
-                        onDelete = { onDeleteCard(card) },
-                        onTogglePin = { onTogglePin(card) },
-                        onMarkReviewed = { isMastered -> onMarkReviewed(card, isMastered) },
-                        onShare = { sharingCard = card }
-                    )
+                items(unifiedItems, key = { it.stableKey }) { entry ->
+                    when (entry) {
+                        is UnifiedFeedItem.DeckEntry -> {
+                            val dws = entry.deckWithStats
+                            DeckStackCard(
+                                deckWithStats = dws,
+                                onOpenDeck = { onSelectDeck(dws.deck.id) },
+                                onStudyDeck = {
+                                    val deckCards = allCards.filter { it.deckId == dws.deck.id }
+                                    if (deckCards.isNotEmpty()) {
+                                        studyingDeckCards = deckCards
+                                    }
+                                },
+                                onEditDeck = { editingDeckWithStats = dws },
+                                onExportDeck = {
+                                    val deckCards = allCards.filter { it.deckId == dws.deck.id }
+                                    if (deckCards.isNotEmpty()) {
+                                        onExportDeck(deckCards)
+                                    }
+                                }
+                            )
+                        }
+
+                        is UnifiedFeedItem.CardEntry -> {
+                            val card = entry.card
+                            FlashCardItem(
+                                card = card,
+                                onEdit = { editingCard = card },
+                                onDelete = { onDeleteCard(card) },
+                                onTogglePin = { onTogglePin(card) },
+                                onShare = { sharingCard = card },
+                                onAddToDeck = { cardForDeckPicker = card },
+                                onRemoveFromDeck = {
+                                    onRemoveCardFromDeck(card)
+                                    Toast.makeText(context, "Removed from deck", Toast.LENGTH_SHORT).show()
+                                },
+                                onUpdateImage = { newUrl -> onUpdateCardImage(card, newUrl) }
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // M3 Expressive Floating Bottom Dock (+ Flash | Stacked Cards+ | Separate Play Button)
+        // M3 Expressive Floating Bottom Dock (+ Flash | New Deck | Separate Play Button)
         val isFrostedDock = uiState.dockStyle != PreferenceManager.DOCK_STYLE_SOLID
         val onPlayClick = {
             if (allCards.isNotEmpty()) {
@@ -623,7 +716,7 @@ fun CardsTabScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.LibraryAdd,
-                            contentDescription = "New Stack",
+                            contentDescription = "New Deck",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -682,7 +775,129 @@ fun CardsTabScreen(
         }
     }
 
-    // Practice Scope Chooser (All Decks & Cards vs Choose Decks & Cards)
+    // Add-to-Deck Picker Bottom Sheet (triggered from card 3-dot menu)
+    if (cardForDeckPicker != null) {
+        val targetCard = cardForDeckPicker!!
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var newDeckName by remember { mutableStateOf("") }
+
+        ModalBottomSheet(
+            onDismissRequest = { cardForDeckPicker = null },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Add to Deck",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = targetCard.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (allDecks.isNotEmpty()) {
+                    allDecks.forEach { deck ->
+                        val count = decksWithStats.firstOrNull { it.deck.id == deck.id }?.cardCount ?: 0
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable {
+                                    onAddCardToDeck(targetCard, deck)
+                                    Toast.makeText(context, "Added to ${deck.name}", Toast.LENGTH_SHORT).show()
+                                    cardForDeckPicker = null
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Style,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = deck.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "$count cards",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newDeckName,
+                        onValueChange = { newDeckName = it },
+                        placeholder = { Text("Create new deck...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val clean = newDeckName.trim()
+                            if (clean.isNotBlank()) {
+                                onCreateDeckAndAddCard(clean, targetCard)
+                                Toast.makeText(context, "Added to $clean", Toast.LENGTH_SHORT).show()
+                                cardForDeckPicker = null
+                            }
+                        },
+                        enabled = newDeckName.isNotBlank(),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text("Add", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+
+    // Practice Scope Chooser
     if (showPracticeSetupDialog) {
         PracticeSetupDialog(
             allCards = allCards,
@@ -698,7 +913,7 @@ fun CardsTabScreen(
         )
     }
 
-    // Create / Edit Card Dialog (auto-scoped to active deck when inside one)
+    // Create / Edit Card Dialog
     if (showCreateCardDialog) {
         CardEditorDialog(
             initialCard = null,
@@ -758,7 +973,6 @@ fun CardsTabScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActiveDeckHeaderCard(
     deckWithStats: DeckWithStats,
@@ -776,12 +990,11 @@ private fun ActiveDeckHeaderCard(
             fallbackPrimary
         }
     }
-    val masteryPercent = (deckWithStats.masteryProgress * 100f).toInt().coerceIn(0, 100)
 
     ElevatedCard(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -811,7 +1024,7 @@ private fun ActiveDeckHeaderCard(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back to all stacks",
+                                contentDescription = "Back to all decks",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -827,7 +1040,7 @@ private fun ActiveDeckHeaderCard(
                             )
                             Text(
                                 text = deck.description.ifBlank {
-                                    "${deckWithStats.cardCount} cards • ${deckWithStats.masteredCount} mastered"
+                                    "${deckWithStats.cardCount} cards in deck"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -843,42 +1056,12 @@ private fun ActiveDeckHeaderCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Edit,
-                            contentDescription = "Edit stack",
+                            contentDescription = "Edit deck",
                             tint = accentColor,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "${deckWithStats.masteredCount} of ${deckWithStats.cardCount} mastered",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "$masteryPercent%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                LinearWavyProgressIndicator(
-                    progress = { deckWithStats.masteryProgress.coerceIn(0f, 1f) },
-                    color = accentColor,
-                    trackColor = accentColor.copy(alpha = 0.18f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -899,7 +1082,7 @@ private fun ActiveDeckHeaderCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Practice Stack", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text("Practice Deck", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
 
                     FilledTonalButton(

@@ -117,9 +117,7 @@ fun CardEditorDialog(
         if (targetId != null) {
             decks.firstOrNull { it.id == targetId }
         } else {
-            initialCard?.category?.let { cat ->
-                decks.firstOrNull { it.name.equals(cat, ignoreCase = true) }
-            }
+            null
         }
     }
 

@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,21 +18,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Style
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +53,6 @@ import coil3.request.crossfade
 import com.example.data.model.DeckWithStats
 import com.example.util.CardMediaHelper
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeckStackCard(
     deckWithStats: DeckWithStats,
@@ -62,82 +64,78 @@ fun DeckStackCard(
 ) {
     val context = LocalContext.current
     val deck = deckWithStats.deck
+    val firstCard = deckWithStats.previewCards.firstOrNull()
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
     val fallbackPrimary = MaterialTheme.colorScheme.primary
-    val accentColor = remember(deck.accentColorHex, fallbackPrimary) {
+    val accentColor = remember(deck.accentColorHex, firstCard?.colorHex, fallbackPrimary) {
+        val hex = deck.accentColorHex.ifBlank { firstCard?.colorHex ?: "" }
         try {
-            Color(android.graphics.Color.parseColor(deck.accentColorHex))
+            Color(android.graphics.Color.parseColor(hex))
         } catch (_: Exception) {
             fallbackPrimary
         }
     }
 
-    val masteryPercent = (deckWithStats.masteryProgress * 100f).toInt().coerceIn(0, 100)
+    val faceImageRef = remember(deck.coverImageUrl, firstCard) {
+        deck.coverImageUrl?.takeIf { it.isNotBlank() }
+            ?: firstCard?.let { resolveCardThumbnailRef(it) }
+    }
+    val cardShape = MaterialTheme.shapes.large
 
-    // Layered container creating a 3-card physical stack silhouette
-    Box(
-        modifier = modifier
-            .width(232.dp)
-            .height(202.dp)
-    ) {
-        // Back stack layer #2 (top-most peeking card)
+    // Layered stack silhouette with physical shadows peeking along the RIGHT and BOTTOM edges
+    Box(modifier = modifier.fillMaxWidth()) {
+        // Back stack shadow layer #2 (bottom-right)
         Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = accentColor.copy(alpha = 0.22f),
-            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+            shape = cardShape,
+            color = accentColor.copy(alpha = 0.24f),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(172.dp)
-                .align(Alignment.TopCenter)
+                .matchParentSize()
+                .padding(start = 10.dp, top = 10.dp)
         ) {}
 
-        // Middle stack layer #1
+        // Middle stack shadow layer #1 (bottom-right)
         Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+            shape = cardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.52f)),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .padding(top = 6.dp)
-                .height(178.dp)
-                .align(Alignment.TopCenter)
+                .matchParentSize()
+                .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = 5.dp)
         ) {}
 
-        // Front interactive Deck Card
-        Card(
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        // Front Deck Card (matches FlashCardItem full-width YouTube-style form factor)
+        ElevatedCard(
+            shape = cardShape,
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-            border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.55f)),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp)
-                .height(190.dp)
-                .align(Alignment.BottomCenter)
-                .clip(MaterialTheme.shapes.large)
+                .padding(end = 10.dp, bottom = 10.dp)
+                .clip(cardShape)
                 .clickable(onClick = onOpenDeck)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Cover Strip or Tinted Accent Header
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Banner / First Card Face Thumbnail
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(168.dp)
                         .background(
-                            Brush.horizontalGradient(
+                            Brush.linearGradient(
                                 listOf(
-                                    accentColor.copy(alpha = 0.92f),
-                                    accentColor.copy(alpha = 0.62f)
+                                    accentColor.copy(alpha = 0.90f),
+                                    accentColor.copy(alpha = 0.52f)
                                 )
                             )
                         )
                 ) {
-                    if (!deck.coverImageUrl.isNullOrBlank()) {
-                        val coverModel = remember(deck.coverImageUrl) {
-                            CardMediaHelper.resolveImageModel(context, deck.coverImageUrl)
+                    if (!faceImageRef.isNullOrBlank()) {
+                        val coverModel = remember(faceImageRef) {
+                            CardMediaHelper.resolveImageModel(context, faceImageRef)
                         }
                         AsyncImage(
                             model = ImageRequest.Builder(context)
@@ -154,108 +152,137 @@ fun DeckStackCard(
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(
-                                            Color.Black.copy(alpha = 0.25f),
-                                            Color.Black.copy(alpha = 0.62f)
+                                            Color.Black.copy(alpha = 0.24f),
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.52f)
                                         )
                                     )
                                 )
                         )
+                    } else if (firstCard != null) {
+                        // First card's title face when no thumbnail image exists yet
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp, vertical = 40.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = firstCard.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Style,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
                     }
 
-                    Row(
+                    // Top-left semi-transparent tag badge (YouTube-style overlay)
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = Color.Black.copy(alpha = 0.54f),
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
                     ) {
+                        Text(
+                            text = (firstCard?.category ?: "DECK").uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    // Top-right pinned badge
+                    if (deck.isPinned) {
                         Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = Color.Black.copy(alpha = 0.46f)
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.54f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .size(28.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.Style,
-                                    contentDescription = null,
+                                    imageVector = Icons.Filled.PushPin,
+                                    contentDescription = "Pinned Deck",
                                     tint = Color.White,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "${deckWithStats.cardCount} cards",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
+                    }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (deck.isPinned) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.46f),
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.PushPin,
-                                            contentDescription = "Pinned Deck",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(4.dp))
-                            }
-
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.46f),
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                IconButton(
-                                    onClick = onEditDeck,
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Edit,
-                                        contentDescription = "Edit Deck",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
+                    // Bottom-right YouTube playlist-style count badge
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = Color.Black.copy(alpha = 0.62f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Style,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (deckWithStats.cardCount == 1) "1 card" else "${deckWithStats.cardCount} cards",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
 
-                // Body: Deck Title, Description, Wavy Mastery Bar & Quick Actions
-                Column(
+                // Bottom Metadata Row (YouTube Playlist style: Title + Subtitle + 3-dot Menu)
+                Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = deck.name,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = deck.description.ifBlank {
-                                if (deckWithStats.cardCount == 0) {
-                                    "Empty stack • Tap to add cards"
+                                if (firstCard != null) {
+                                    "Deck • ${firstCard.title}"
                                 } else {
-                                    "${deckWithStats.masteredCount}/${deckWithStats.cardCount} mastered"
+                                    "Empty deck • Tap to open"
                                 }
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -265,83 +292,70 @@ fun DeckStackCard(
                         )
                     }
 
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Mastery",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "$masteryPercent%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(3.dp))
-                        LinearWavyProgressIndicator(
-                            progress = { deckWithStats.masteryProgress.coerceIn(0f, 1f) },
-                            color = accentColor,
-                            trackColor = accentColor.copy(alpha = 0.18f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(
-                            onClick = onStudyDeck,
-                            enabled = deckWithStats.cardCount > 0,
-                            shape = MaterialTheme.shapes.small,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(32.dp)
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "Practice",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "Deck options",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.size(32.dp)
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
                         ) {
-                            IconButton(
-                                onClick = onExportDeck,
-                                enabled = deckWithStats.cardCount > 0,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FolderZip,
-                                    contentDescription = "Export Deck",
-                                    tint = if (deckWithStats.cardCount > 0) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outline
+                            if (deckWithStats.cardCount > 0) {
+                                DropdownMenuItem(
+                                    text = { Text("Practice Deck") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     },
-                                    modifier = Modifier.size(15.dp)
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onStudyDeck()
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Edit Deck") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onEditDeck()
+                                }
+                            )
+                            if (deckWithStats.cardCount > 0) {
+                                HorizontalDivider(thickness = 0.5.dp)
+                                DropdownMenuItem(
+                                    text = { Text("Export ZIP") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.FolderZip,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onExportDeck()
+                                    }
                                 )
                             }
                         }

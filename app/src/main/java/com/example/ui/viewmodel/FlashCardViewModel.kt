@@ -140,9 +140,6 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     init {
-        viewModelScope.launch {
-            repository.syncUnassignedCardsToDecks()
-        }
         loadCuratedUnsplashPhotos()
     }
 
@@ -191,6 +188,37 @@ class FlashCardViewModel(application: Application) : AndroidViewModel(applicatio
     fun moveCardToDeck(card: FlashCard, targetDeck: Deck) {
         viewModelScope.launch {
             repository.moveCardToDeck(card, targetDeck)
+            FlashcardWidgetUpdater.updateAllWidgets(context)
+        }
+    }
+
+    fun removeCardFromDeck(card: FlashCard) {
+        viewModelScope.launch {
+            repository.removeCardFromDeck(card)
+            FlashcardWidgetUpdater.updateAllWidgets(context)
+        }
+    }
+
+    fun createDeckAndAddCard(deckName: String, card: FlashCard) {
+        val clean = deckName.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            val newId = repository.saveDeck(
+                Deck(
+                    name = clean,
+                    accentColorHex = card.colorHex
+                )
+            )
+            if (newId > 0L) {
+                repository.updateCard(card.copy(deckId = newId))
+                FlashcardWidgetUpdater.updateAllWidgets(context)
+            }
+        }
+    }
+
+    fun updateCardImage(card: FlashCard, newImageUrl: String?) {
+        viewModelScope.launch {
+            repository.updateCard(card.copy(imageUrl = newImageUrl))
             FlashcardWidgetUpdater.updateAllWidgets(context)
         }
     }

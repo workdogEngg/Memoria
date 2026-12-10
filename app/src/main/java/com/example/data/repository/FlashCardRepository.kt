@@ -58,27 +58,21 @@ class FlashCardRepository(
      * Inserts or updates a flashcard while keeping deckId and category synchronized.
      */
     suspend fun saveCardWithDeckSync(card: FlashCard): Long {
-        val syncedCard = if (deckDao != null) {
-            val linkedDeck = card.deckId?.let { deckDao.getDeckById(it) }
-                ?: ensureDeckForCategory(card.category, card.colorHex)
-
-            if (linkedDeck != null) {
-                card.copy(
-                    deckId = linkedDeck.id,
-                    category = linkedDeck.name
-                )
-            } else {
-                card
-            }
+        val validDeckId = if (deckDao != null && card.deckId != null) {
+            deckDao.getDeckById(card.deckId)?.id
         } else {
-            card
+            card.deckId
         }
+        val cleanCard = card.copy(
+            deckId = validDeckId,
+            category = card.category.trim().ifBlank { "General" }
+        )
 
-        return if (syncedCard.id == 0L) {
-            flashCardDao.insertCard(syncedCard)
+        return if (cleanCard.id == 0L) {
+            flashCardDao.insertCard(cleanCard)
         } else {
-            flashCardDao.updateCard(syncedCard)
-            syncedCard.id
+            flashCardDao.updateCard(cleanCard)
+            cleanCard.id
         }
     }
 
@@ -109,7 +103,6 @@ class FlashCardRepository(
             dao.insertDeck(cleanDeck)
         } else {
             dao.updateDeck(cleanDeck)
-            flashCardDao.updateCategoryForDeck(cleanDeck.id, cleanDeck.name)
             cleanDeck.id
         }
     }
@@ -123,27 +116,17 @@ class FlashCardRepository(
         if (deleteCards) {
             flashCardDao.deleteCardsByDeckId(deck.id)
         } else {
-            val fallbackDeck = if (deck.name.equals("General", ignoreCase = true)) {
-                null
-            } else {
-                ensureDeckForCategory("General")
-            }
-            flashCardDao.moveCardsToDeck(
-                sourceDeckId = deck.id,
-                targetDeckId = fallbackDeck?.id,
-                targetCategory = fallbackDeck?.name ?: "General"
-            )
+            flashCardDao.detachCardsFromDeck(deck.id)
         }
         dao.deleteDeck(deck)
     }
 
     suspend fun moveCardToDeck(card: FlashCard, targetDeck: Deck) {
-        flashCardDao.updateCard(
-            card.copy(
-                deckId = targetDeck.id,
-                category = targetDeck.name
-            )
-        )
+        flashCardDao.updateCard(card.copy(deckId = targetDeck.id))
+    }
+
+    suspend fun removeCardFromDeck(card: FlashCard) {
+        flashCardDao.updateCard(card.copy(deckId = null))
     }
 
     suspend fun togglePin(card: FlashCard) {

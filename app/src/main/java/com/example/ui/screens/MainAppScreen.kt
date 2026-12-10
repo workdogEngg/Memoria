@@ -341,6 +341,10 @@ fun MainAppScreen(
                     exportCardsOverride = null
                     showMultiShareDialog = true
                 },
+                onAddCardToDeck = viewModel::moveCardToDeck,
+                onRemoveCardFromDeck = viewModel::removeCardFromDeck,
+                onCreateDeckAndAddCard = viewModel::createDeckAndAddCard,
+                onUpdateCardImage = viewModel::updateCardImage,
                 onOpenProfileSettings = { showUserSettingsDialog = true },
                 modifier = Modifier
                     .fillMaxSize()
